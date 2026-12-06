@@ -12,7 +12,10 @@
     "start:server": "ts-node src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "desktop": "electron ."
+    "desktop": "electron .",
+    "test": "node --require ts-node/register/transpile-only --test --test-concurrency=1 tests/*.test.ts",
+    "test:unit": "node --require ts-node/register/transpile-only --test tests/*.unit.test.ts",
+    "test:report": "node --require ts-node/register/transpile-only --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit.xml tests/*.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.110.0",

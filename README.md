@@ -147,3 +147,28 @@ included because the portal can't pick optional ones yet; the first payment is
 due on the start date. The example data (`prisma/seed.ts`) includes sample
 rules for both demo products. Products created by the AI product agent don't
 get calculation rules yet, so they enrol without a premium.
+
+## Product Configuration (Jira epic MFSD-1)
+
+Back office → **Products**:
+
+- **+ New product** (`/admin/products/create`): create a product by hand: code, name, line of business, effective date, coverages and enrolment questions. It is saved as a **draft** (version 1) and goes on the portal once you click **Activate**. (MFSD-2)
+- **Copy** (on the list and on each product): opens the same form pre-filled from an existing product, so you can start a new product from it. Pricing rules are copied too. (MFSD-2)
+- **Modify** (MFSD-3): a draft is edited in place. A live product is never changed: your changes are saved as **version N+1** (a draft) starting on the date you choose. The current version keeps selling until you activate the new one, and its end date is then set automatically. Policies stay on the version they were sold on.
+- **State on a date**: the product list and each product's version history can show which version was (or will be) in force on any date.
+- **Terminate** (MFSD-4): stop selling a product from a date. It disappears from the member portal on that date; existing policies are unaffected. Terminating today retires it at once.
+
+## Automated tests
+
+Tests use Node's built-in test runner and a **separate** PostgreSQL database whose name must contain `test` (the database tests wipe it):
+
+```
+createdb insurance_test
+set DATABASE_URL=postgresql://postgres:postgres@localhost:5432/insurance_test?schema=public
+npx prisma migrate deploy
+npm test              # everything
+npm run test:unit     # pure-logic tests only, no database needed
+npm run test:report   # also writes test-results/junit.xml (importable into Jira test tools)
+```
+
+Each test name starts with its Jira test-case id (`TC-01` … `TC-15`) and story (`[MFSD-2]` etc.).

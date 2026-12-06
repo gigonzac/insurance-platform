@@ -525,3 +525,21 @@ table.tight .row-actions { flex-wrap: nowrap; }
 .pay-form select { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; font-size: 0.88rem; font-family: inherit; margin-bottom: 8px; background: #fff; }
 .pay-form { white-space: normal; text-align: left; }
 .pay-form button { display: block; }
+
+/* ---- Product configuration (MFSD-1) ---- */
+.badge.IN_FORCE { background: #dcfce7; color: #166534; }
+.badge.SCHEDULED { background: #e0e7ff; color: #3730a3; }
+.badge.SUPERSEDED { background: #f1f5f9; color: #475569; }
+.badge.TERMINATED, .badge.RETIRED { background: #fee2e2; color: #991b1b; }
+a.cta.secondary-link { background: #fff; color: var(--accent); border: 1px solid #cbd5e1; }
+.product-form fieldset { border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px; margin: 0 0 18px; }
+.product-form legend { font-weight: 600; padding: 0 6px; }
+.product-form .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.product-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.product-form input, .product-form select, .product-form textarea { padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
+.product-form label.check { flex-direction: row; align-items: center; gap: 6px; }
+.product-form .repeat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; align-items: end; padding: 10px; border: 1px dashed #e2e8f0; border-radius: 6px; margin-bottom: 8px; }
+.product-form .form-actions { display: flex; gap: 10px; align-items: center; }
+.version-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
+.version-actions form { display: flex; gap: 6px; align-items: flex-end; }
+tr.current-version td { font-weight: 600; }

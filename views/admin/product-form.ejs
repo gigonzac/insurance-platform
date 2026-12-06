@@ -1,0 +1,149 @@
+<%
+  var titles = {
+    create: "New product",
+    copy: "New product (copy)",
+    edit: product && product.status === "ACTIVE" ? "Modify product — creates version " + (product.version + 1) : "Modify draft"
+  };
+  var action = mode === "edit" ? "/admin/products/" + product.id + "/edit" : "/admin/products/create";
+  var coverages = input.coverages.length ? input.coverages : [{}];
+  var attributes = input.attributes;
+  function v(x) { return x === null || x === undefined ? "" : x; }
+%>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title><%= titles[mode] %> — Back Office</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Back Office</span></div>
+    <nav>
+      <a href="/admin">Policies</a>
+      <a class="active" href="/admin/products">Products</a>
+      <a href="/admin/billing">Billing</a>
+    </nav>
+  </header>
+  <main>
+    <a class="back-link" href="<%= product ? '/admin/products/' + product.id : '/admin/products' %>">&larr; Back</a>
+    <h1><%= titles[mode] %></h1>
+
+    <% if (mode === "copy") { %>
+      <div class="notice">You are starting a new product from a copy. Give it its own code. Its pricing rules are copied too.</div>
+    <% } else if (mode === "edit" && product.status === "ACTIVE") { %>
+      <div class="notice">This product is live. Your changes are saved as <strong>version <%= product.version + 1 %></strong> (a draft) starting on the date below. Version <%= product.version %> stays unchanged, and so do the <%= product.policies %> policies sold on it.</div>
+    <% } %>
+
+    <% if (errors.length) { %>
+      <div class="error-box" data-testid="errors"><strong>Please fix the following:</strong>
+        <ul><% errors.forEach(function(e) { %><li><%= e %></li><% }); %></ul>
+      </div>
+    <% } %>
+
+    <form class="card product-form" method="POST" action="<%= action %>">
+      <input type="hidden" name="copiedFromId" value="<%= v(input.copiedFromId) %>" />
+      <fieldset>
+        <legend>Product</legend>
+        <div class="grid">
+          <label>Code <input name="code" value="<%= input.code %>" <%= mode === "edit" ? "readonly" : "" %> required placeholder="e.g. TERM_LIFE" /></label>
+          <label>Name <input name="name" value="<%= input.name %>" required /></label>
+          <label>Line of business
+            <input name="lineOfBusinessCode" list="lob-list" value="<%= input.lineOfBusinessCode %>" required placeholder="e.g. LIFE" />
+            <datalist id="lob-list"><% linesOfBusiness.forEach(function(l) { %><option value="<%= l.code %>"><%= l.name %></option><% }); %></datalist>
+          </label>
+          <label>Line of business name (if new) <input name="lineOfBusinessName" value="<%= input.lineOfBusinessName %>" /></label>
+          <label>Effective from <input type="date" name="effectiveFrom" value="<%= formatDateOnly(input.effectiveFrom) %>" required /></label>
+        </div>
+        <label style="margin-top:12px;">Description <textarea name="description" rows="3"><%= v(input.description) %></textarea></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Coverages</legend>
+        <div id="coverage-rows">
+          <% coverages.forEach(function(c, i) { %>
+            <div class="repeat-row">
+              <label>Code <input name="coverages[<%= i %>][code]" value="<%= v(c.code) %>" /></label>
+              <label>Name <input name="coverages[<%= i %>][name]" value="<%= v(c.name) %>" /></label>
+              <label>Category <input name="coverages[<%= i %>][category]" value="<%= v(c.category) %>" /></label>
+              <label>Default limit <input name="coverages[<%= i %>][defaultLimit]" inputmode="decimal" value="<%= v(c.defaultLimit) %>" /></label>
+              <label>Default deductible <input name="coverages[<%= i %>][defaultDeductible]" inputmode="decimal" value="<%= v(c.defaultDeductible) %>" /></label>
+              <label>Description <input name="coverages[<%= i %>][description]" value="<%= v(c.description) %>" /></label>
+              <label class="check"><input type="checkbox" name="coverages[<%= i %>][isRequired]" <%= c.isRequired ? "checked" : "" %> /> Required</label>
+              <label class="check"><input type="checkbox" name="coverages[<%= i %>][sumInsuredApplies]" <%= c.sumInsuredApplies ? "checked" : "" %> /> Sum insured</label>
+              <button type="button" class="link-btn danger" onclick="this.parentElement.remove()">Remove</button>
+            </div>
+          <% }); %>
+        </div>
+        <button type="button" class="cta small" onclick="addRow('coverage')">+ Add coverage</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Questions asked at enrolment</legend>
+        <div id="attribute-rows">
+          <% attributes.forEach(function(a, i) { %>
+            <div class="repeat-row">
+              <label>About
+                <select name="attributes[<%= i %>][entityType]">
+                  <option value="POLICY" <%= a.entityType === "POLICY" ? "selected" : "" %>>Policy</option>
+                  <option value="PARTY" <%= a.entityType === "PARTY" ? "selected" : "" %>>Applicant</option>
+                </select>
+              </label>
+              <label>Key <input name="attributes[<%= i %>][key]" value="<%= v(a.key) %>" /></label>
+              <label>Label <input name="attributes[<%= i %>][label]" value="<%= v(a.label) %>" /></label>
+              <label>Answer type
+                <select name="attributes[<%= i %>][dataType]">
+                  <% dataTypes.forEach(function(t) { %><option value="<%= t %>" <%= a.dataType === t ? "selected" : "" %>><%= t %></option><% }); %>
+                </select>
+              </label>
+              <label>Choices (comma separated) <input name="attributes[<%= i %>][options]" value="<%= (a.options || []).join(', ') %>" /></label>
+              <label>Help text <input name="attributes[<%= i %>][helpText]" value="<%= v(a.helpText) %>" /></label>
+              <label class="check"><input type="checkbox" name="attributes[<%= i %>][isRequired]" <%= a.isRequired ? "checked" : "" %> /> Required</label>
+              <button type="button" class="link-btn danger" onclick="this.parentElement.remove()">Remove</button>
+            </div>
+          <% }); %>
+        </div>
+        <button type="button" class="cta small" onclick="addRow('attribute')">+ Add question</button>
+      </fieldset>
+
+      <div class="form-actions">
+        <button type="submit" class="cta"><%= mode === "edit" ? (product.status === "ACTIVE" ? "Save as version " + (product.version + 1) : "Save draft") : "Create product (draft)" %></button>
+        <a href="<%= product ? '/admin/products/' + product.id : '/admin/products' %>">Cancel</a>
+      </div>
+    </form>
+  </main>
+
+  <template id="coverage-template">
+    <div class="repeat-row">
+      <label>Code <input name="coverages[__i__][code]" /></label>
+      <label>Name <input name="coverages[__i__][name]" /></label>
+      <label>Category <input name="coverages[__i__][category]" /></label>
+      <label>Default limit <input name="coverages[__i__][defaultLimit]" inputmode="decimal" /></label>
+      <label>Default deductible <input name="coverages[__i__][defaultDeductible]" inputmode="decimal" /></label>
+      <label>Description <input name="coverages[__i__][description]" /></label>
+      <label class="check"><input type="checkbox" name="coverages[__i__][isRequired]" /> Required</label>
+      <label class="check"><input type="checkbox" name="coverages[__i__][sumInsuredApplies]" /> Sum insured</label>
+      <button type="button" class="link-btn danger" onclick="this.parentElement.remove()">Remove</button>
+    </div>
+  </template>
+  <template id="attribute-template">
+    <div class="repeat-row">
+      <label>About <select name="attributes[__i__][entityType]"><option value="POLICY">Policy</option><option value="PARTY">Applicant</option></select></label>
+      <label>Key <input name="attributes[__i__][key]" /></label>
+      <label>Label <input name="attributes[__i__][label]" /></label>
+      <label>Answer type <select name="attributes[__i__][dataType]"><% dataTypes.forEach(function(t) { %><option value="<%= t %>"><%= t %></option><% }); %></select></label>
+      <label>Choices (comma separated) <input name="attributes[__i__][options]" /></label>
+      <label>Help text <input name="attributes[__i__][helpText]" /></label>
+      <label class="check"><input type="checkbox" name="attributes[__i__][isRequired]" /> Required</label>
+      <button type="button" class="link-btn danger" onclick="this.parentElement.remove()">Remove</button>
+    </div>
+  </template>
+  <script>
+    var counters = { coverage: <%= coverages.length %>, attribute: <%= attributes.length %> };
+    function addRow(kind) {
+      var html = document.getElementById(kind + "-template").innerHTML.replace(/__i__/g, String(counters[kind]++));
+      document.getElementById(kind + "-rows").insertAdjacentHTML("beforeend", html);
+    }
+  </script>
+</body>
+</html>

@@ -18,39 +18,52 @@
     <div class="page-head">
       <div>
         <h1>Products</h1>
-        <p class="subtitle">Every product version, across every line of business.</p>
+        <p class="subtitle">Each product as it stands on <strong><%= asOf %></strong><%= isToday ? " (today)" : "" %>. Open a product to see all its versions.</p>
       </div>
-      <a class="cta" href="/admin/products/new">+ New product (AI agent)</a>
+      <div class="row-actions">
+        <a class="cta" href="/admin/products/create">+ New product</a>
+        <a class="cta secondary-link" href="/admin/products/new">New product with AI agent</a>
+      </div>
     </div>
 
+    <form class="inline-form" method="GET" action="/admin/products" data-testid="as-of-form">
+      <label>Show products as of <input type="date" name="asOf" value="<%= asOf %>" /></label>
+      <button type="submit" class="cta small">Show</button>
+      <% if (!isToday) { %><a href="/admin/products">Back to today</a><% } %>
+    </form>
+
     <div class="card">
-      <% if (products.length === 0) { %>
-        <div class="empty">No products yet. Click "New product (AI agent)" above, or run <code>npm run seed</code> for example data.</div>
+      <% if (rows.length === 0) { %>
+        <div class="empty">No products yet. Click "New product" above, or run <code>npm run seed</code> for example data.</div>
       <% } else { %>
-        <table>
+        <table data-testid="products-table">
           <thead>
             <tr>
               <th>Name</th>
               <th>Line of business</th>
               <th>Code</th>
               <th>Version</th>
-              <th>Status</th>
+              <th>Status on <%= asOf %></th>
+              <th>Effective</th>
               <th>Coverages</th>
               <th>Policies</th>
-              <th>Updated</th>
+              <th></th>
             </tr>
           </thead>
           <tbody>
-            <% products.forEach(function(p) { %>
-              <tr>
-                <td><a href="/admin/products/<%= p.id %>"><%= p.name %></a></td>
+            <% rows.forEach(function(r) { var p = r.product; %>
+              <tr data-code="<%= p.code %>">
+                <td><a href="/admin/products/<%= p.id %>"><%= p.name %></a>
+                  <% if (r.pendingDraft) { %><div class="help-text">Draft v<%= r.pendingDraft.version %> pending (from <%= formatDateOnly(r.pendingDraft.effectiveFrom) || "activation" %>)</div><% } %>
+                </td>
                 <td><%= p.lineOfBusiness.name %></td>
                 <td><code><%= p.code %></code></td>
-                <td>v<%= p.version %></td>
-                <td><span class="badge <%= p.status %>"><%= p.status %></span></td>
+                <td>v<%= p.version %><% if (r.versionCount > 1) { %> <span class="muted">of <%= r.versionCount %></span><% } %></td>
+                <td><span class="badge <%= r.availability %>"><%= r.availability.replace("_", " ") %></span></td>
+                <td><%= formatDateOnly(p.effectiveFrom) || "—" %> → <%= formatDateOnly(p.effectiveTo) || "open" %></td>
                 <td><%= p.coverageDefinitions.length %></td>
-                <td><%= p._count.policies %></td>
-                <td><%= p.updatedAt.toISOString().slice(0,10) %></td>
+                <td><%= r.policies %></td>
+                <td><a href="/admin/products/<%= p.id %>/copy">Copy</a></td>
               </tr>
             <% }); %>
           </tbody>
