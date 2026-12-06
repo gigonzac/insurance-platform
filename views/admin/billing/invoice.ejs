@@ -1,0 +1,108 @@
+<% const p = inst.policy; const tenant = p.tenant; const inv = inst.invoice; const no = inv ? inv.invoiceNumber : invoiceNumber(p.policyNumber, inst.installmentNumber); const due = outstanding(inst); const st = inv ? invoiceDisplayStatus(inv, inst) : null; %>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Invoice <%= no %></title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('_header') %>
+  <main class="invoice">
+    <div class="invoice-toolbar">
+      <a class="back-link" style="margin:0" href="/admin/billing/policies/<%= p.id %>">&larr; Billing for <%= p.policyNumber %></a>
+      <button class="cta small" type="button" onclick="window.print()">Print / save as PDF</button>
+    </div>
+    <% if (!inv) { %>
+      <div class="notice warn no-print" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+        <span>This invoice hasn't been issued yet. This is a preview of what the customer will receive.</span>
+        <% if (['SCHEDULED','INVOICED','OVERDUE'].includes(inst.status)) { %>
+          <form method="post" action="/admin/billing/installments/<%= inst.id %>/invoice" style="margin:0">
+            <input type="hidden" name="returnTo" value="/admin/billing/invoices/<%= inst.id %>" />
+            <button class="cta small" type="submit">Issue invoice</button>
+          </form>
+        <% } %>
+      </div>
+    <% } %>
+
+    <div class="invoice-sheet">
+      <div class="invoice-top">
+        <div>
+          <h1><%= inv ? 'INVOICE' : 'INVOICE (PREVIEW)' %></h1>
+          <div><strong><%= tenant.legalName || tenant.name %></strong></div>
+        </div>
+        <div class="invoice-meta">
+          <div><span class="muted">Invoice no.</span> <strong><%= no %></strong></div>
+          <div><span class="muted">Issued</span> <%= inv ? formatDate(inv.issueDate) : 'not yet' %></div>
+          <div><span class="muted">Policy</span> <%= p.policyNumber %></div>
+          <div><span class="muted">Due date</span> <strong><%= formatDate(inst.dueDate) %></strong></div>
+          <div style="margin-top:8px"><% if (st) { %><span class="stamp <%= st %>"><%= st === 'OPEN' ? 'UNPAID' : st %></span><% } %></div>
+        </div>
+      </div>
+
+      <div class="invoice-parties">
+        <div>
+          <div class="label">Bill to</div>
+          <% if (billTo) { %>
+            <div><strong><%= partyDisplayName(billTo) %></strong></div>
+            <% if (address) { %>
+              <div><%= address.line1 %></div>
+              <% if (address.line2) { %><div><%= address.line2 %></div><% } %>
+              <div><%= [address.city, address.region, address.postalCode].filter(Boolean).join(', ') %></div>
+              <div><%= address.country %></div>
+            <% } %>
+            <% if (billTo.email) { %><div class="muted"><%= billTo.email %></div><% } %>
+          <% } else { %>
+            <div class="muted">No policyholder on file</div>
+          <% } %>
+        </div>
+        <div>
+          <div class="label">Cover</div>
+          <div><strong><%= p.product.name %></strong></div>
+          <div><%= formatDate(p.effectiveDate) %> to <%= formatDate(p.expirationDate) %></div>
+          <div class="muted"><%= frequencyLabels[p.billingFrequency] %> billing</div>
+        </div>
+      </div>
+
+      <table>
+        <thead><tr><th>Description</th><th class="num">Amount</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>
+              Premium instalment <%= inst.installmentNumber %><% if (p.billingFrequency !== 'SINGLE_PREMIUM') { %> of <%= p._count.installments %><% } %>
+              <div class="muted" style="font-size:0.82rem"><%= p.product.name %>, policy <%= p.policyNumber %></div>
+            </td>
+            <td class="num"><%= formatMoney(p.currency, inv ? inv.amount : inst.amount) %></td>
+          </tr>
+          <% inst.payments.forEach(function(pay) { %>
+            <tr>
+              <td class="muted">Payment received <%= formatDate(pay.paidDate) %><%= pay.method ? ', ' + (paymentMethods[pay.method] || pay.method).toLowerCase() : '' %><%= pay.reference ? ' (ref ' + pay.reference + ')' : '' %></td>
+              <td class="num muted">−<%= formatMoney(p.currency, pay.amount) %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+
+      <div class="invoice-total">
+        <div class="kv">
+          <div class="label">Instalment</div><div><%= formatMoney(p.currency, inst.amount) %></div>
+          <div class="label">Paid</div><div><%= formatMoney(p.currency, inst.paidAmount || 0) %></div>
+          <div class="label grand">Amount due</div><div class="grand"><%= formatMoney(p.currency, due) %></div>
+        </div>
+      </div>
+
+      <div class="invoice-foot">
+        <% if (inst.status === 'PAID') { %>
+          Paid in full on <%= formatDate(inst.paidDate) %>. Thank you.
+        <% } else if (inst.status === 'WAIVED') { %>
+          This instalment has been waived. Nothing is due.
+        <% } else if (inst.status === 'CANCELLED') { %>
+          This instalment was cancelled. Nothing is due.
+        <% } else { %>
+          Please pay <%= formatMoney(p.currency, due) %> by <%= formatDate(inst.dueDate) %>, quoting <strong><%= no %></strong> as your reference.
+        <% } %>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

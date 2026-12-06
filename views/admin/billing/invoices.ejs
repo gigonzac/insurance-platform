@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Back Office — Invoices</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('_header') %>
+  <main>
+    <h1>Billing</h1>
+    <p class="subtitle">Invoices that have been issued. Issue one from a policy's billing page, or in bulk from the overview.</p>
+    <%- include('_subnav', { tab: 'invoices' }) %>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="row-actions" style="justify-content:flex-start">
+          <% [['', 'All'], ['OPEN', 'Open'], ['OVERDUE', 'Overdue'], ['PAID', 'Paid'], ['VOID', 'Void']].forEach(function(f) { %>
+            <a class="link-btn" style="<%= status === f[0] ? 'background:#e8eefb;font-weight:600' : '' %>" href="/admin/billing/invoices<%= f[0] ? '?status=' + f[0] : '' %>"><%= f[1] %></a>
+          <% }); %>
+        </div>
+        <span class="muted"><%= invoices.length %> invoice<%= invoices.length === 1 ? '' : 's' %></span>
+      </div>
+      <% if (invoices.length === 0) { %>
+        <div class="empty">No invoices here yet.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead><tr><th>Invoice</th><th>Issued</th><th>Policy</th><th>Policyholder</th><th>Due</th><th>Status</th><th class="num">Amount</th><th class="num">Paid</th></tr></thead>
+          <tbody>
+            <% invoices.forEach(function(inv) { const st = invoiceDisplayStatus(inv, inv.installment); %>
+              <tr>
+                <td><a href="/admin/billing/invoices/<%= inv.installmentId %>"><%= inv.invoiceNumber %></a></td>
+                <td><%= formatDate(inv.issueDate) %></td>
+                <td><a href="/admin/billing/policies/<%= inv.policyId %>"><%= inv.policy.policyNumber %></a></td>
+                <td><%= holderName(inv) %></td>
+                <td><%= formatDate(inv.dueDate) %></td>
+                <td><span class="badge <%= st %>"><%= st %></span></td>
+                <td class="num"><%= formatMoney(inv.currency, inv.amount) %></td>
+                <td class="num"><%= inv.installment.paidAmount ? formatMoney(inv.currency, inv.installment.paidAmount) : '—' %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Billing — <%= policy.policyNumber %></title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('_header') %>
+  <main>
+    <a class="back-link" href="/admin/policies/<%= policy.id %>">&larr; Policy <%= policy.policyNumber %></a>
+    <h1>Billing · <%= policy.policyNumber %> <span class="badge <%= policy.status %>"><%= policy.status %></span></h1>
+    <p class="subtitle"><%= policy.product.name %> · <%= holder ? partyDisplayName(holder) : 'No policyholder' %> · cover <%= formatDate(policy.effectiveDate) %> to <%= formatDate(policy.expirationDate) %></p>
+    <%- include('_subnav', { tab: '' }) %>
+
+    <div class="tiles">
+      <div class="tile">
+        <div class="tile-label">Total premium</div>
+        <div class="tile-value"><%= policy.totalPremium ? formatMoney(policy.currency, policy.totalPremium) : '—' %></div>
+        <div class="tile-sub"><%= frequencyLabels[policy.billingFrequency] %></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Scheduled</div>
+        <div class="tile-value"><%= formatMoney(policy.currency, scheduled) %></div>
+        <div class="tile-sub"><%= policy.installments.length %> instalment<%= policy.installments.length === 1 ? '' : 's' %></div>
+      </div>
+      <div class="tile ok">
+        <div class="tile-label">Paid to date</div>
+        <div class="tile-value"><%= formatMoney(policy.currency, paid) %></div>
+        <div class="tile-sub"><%= policy.payments.length %> payment<%= policy.payments.length === 1 ? '' : 's' %></div>
+      </div>
+      <div class="tile <%= outstandingTotal > 0 ? 'danger' : '' %>">
+        <div class="tile-label">Still to collect</div>
+        <div class="tile-value"><%= formatMoney(policy.currency, outstandingTotal) %></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Payment schedule</h2>
+      <% if (policy.installments.length === 0) { %>
+        <div class="empty">No schedule yet. Generate one below.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead><tr><th>#</th><th>Invoice</th><th>Due</th><th>Status</th><th class="num">Amount</th><th class="num">Paid</th><th>Paid on</th><th></th></tr></thead>
+          <tbody>
+            <% policy.installments.forEach(function(i) { const open = ['SCHEDULED','INVOICED','OVERDUE'].includes(i.status); %>
+              <tr>
+                <td><%= i.installmentNumber %></td>
+                <td><% if (i.invoice) { %><a href="/admin/billing/invoices/<%= i.id %>"><%= i.invoice.invoiceNumber %></a><% } else { %><a class="muted" href="/admin/billing/invoices/<%= i.id %>" title="Preview">Not issued</a><% } %></td>
+                <td><%= formatDate(i.dueDate) %></td>
+                <td><span class="badge <%= i.status %>"><%= i.status %></span></td>
+                <td class="num"><%= formatMoney(policy.currency, i.amount) %></td>
+                <td class="num"><%= i.paidAmount ? formatMoney(policy.currency, i.paidAmount) : '—' %></td>
+                <td><%= formatDate(i.paidDate) %></td>
+                <td>
+                  <div class="row-actions">
+                    <% if (open && !i.invoice) { %>
+                      <form method="post" action="/admin/billing/installments/<%= i.id %>/invoice">
+                        <button class="link-btn" type="submit">Issue invoice</button>
+                      </form>
+                    <% } %>
+                    <% if (open) { %>
+                      <%- include('_pay-form', { i: i, currency: policy.currency, returnTo: '/admin/billing/policies/' + policy.id, todayIso: todayIso }) %>
+                      <form method="post" action="/admin/billing/installments/<%= i.id %>/waive" onsubmit="return confirm('Waive instalment <%= i.installmentNumber %>? The customer will no longer owe it.');">
+                        <button class="link-btn danger" type="submit">Waive</button>
+                      </form>
+                    <% } %>
+                  </div>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <h2>Payments received</h2>
+      <% if (policy.payments.length === 0) { %>
+        <div class="empty">No payments recorded yet.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead><tr><th>Paid on</th><th>Instalment</th><th>Invoice</th><th>Method</th><th>Reference</th><th>Notes</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            <% policy.payments.forEach(function(p) { %>
+              <tr>
+                <td><%= formatDate(p.paidDate) %></td>
+                <td><%= p.installment.installmentNumber %></td>
+                <td><%= p.invoice ? p.invoice.invoiceNumber : '—' %></td>
+                <td><%= p.method ? (paymentMethods[p.method] || p.method) : '—' %></td>
+                <td class="muted"><%= p.reference || '—' %></td>
+                <td class="muted" style="white-space:normal"><%= p.notes || '' %></td>
+                <td class="num"><%= formatMoney(p.currency, p.amount) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <h2><%= policy.installments.length === 0 ? 'Generate payment schedule' : 'Regenerate payment schedule' %></h2>
+      <% if (locked) { %>
+        <p class="muted">Invoices or payments already exist for this policy, so its schedule is locked.</p>
+      <% } else { %>
+        <% if (policy.installments.length > 0) { %>
+          <p class="muted">This replaces the current <%= policy.installments.length %> instalments. No invoice has been issued and nothing has been paid yet.</p>
+        <% } %>
+        <form class="inline-form" method="post" action="/admin/billing/policies/<%= policy.id %>/schedule">
+          <div>
+            <label for="totalPremium">Total premium for the term (<%= policy.currency %>)</label>
+            <input id="totalPremium" type="number" name="totalPremium" step="0.01" min="0.01" value="<%= suggestedPremium %>" required />
+          </div>
+          <div>
+            <label for="billingFrequency">Billing frequency</label>
+            <select id="billingFrequency" name="billingFrequency">
+              <% Object.keys(frequencyLabels).forEach(function(f) { %>
+                <option value="<%= f %>" <%= policy.billingFrequency === f ? 'selected' : '' %>><%= frequencyLabels[f] %></option>
+              <% }); %>
+            </select>
+          </div>
+          <div>
+            <label for="firstDueDate">First instalment due</label>
+            <input id="firstDueDate" type="date" name="firstDueDate" value="<%= formatDate(policy.effectiveDate) %>" required />
+          </div>
+          <div>
+            <button class="cta" type="submit"><%= policy.installments.length === 0 ? 'Generate schedule' : 'Regenerate schedule' %></button>
+          </div>
+        </form>
+        <div class="guess">First version assumptions: the premium is split evenly across the cover term (12 months monthly = 12 instalments), any rounding difference goes on the first instalment, and later instalments fall on the same day of each following period.</div>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

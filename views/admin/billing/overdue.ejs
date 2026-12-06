@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Back Office — Overdue instalments</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('_header') %>
+  <main>
+    <h1>Billing</h1>
+    <p class="subtitle">Every unpaid instalment past its due date. Total outstanding: <strong><%= total %></strong>.</p>
+    <%- include('_subnav', { tab: 'overdue' }) %>
+
+    <div class="card">
+      <% if (overdue.length === 0) { %>
+        <div class="empty">Nothing overdue.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead>
+            <tr><th>Invoice</th><th>Policy</th><th>Policyholder</th><th>Contact</th><th>Due</th><th>Days late</th><th class="num">Outstanding</th><th></th></tr>
+          </thead>
+          <tbody>
+            <% overdue.forEach(function(i) { const holder = i.policy.parties[0] && i.policy.parties[0].party; %>
+              <tr>
+                <td><% if (i.invoice) { %><a href="/admin/billing/invoices/<%= i.id %>"><%= i.invoice.invoiceNumber %></a><% } else { %><span class="muted">Not invoiced</span><% } %></td>
+                <td><a href="/admin/billing/policies/<%= i.policyId %>"><%= i.policy.policyNumber %></a></td>
+                <td><%= holderName(i) %></td>
+                <td class="muted"><%= holder ? (holder.email || holder.phone || '—') : '—' %></td>
+                <td><%= formatDate(i.dueDate) %></td>
+                <td class="danger-text"><%= daysBetween(i.dueDate, today) %></td>
+                <td class="num"><%= formatMoney(i.policy.currency, outstanding(i)) %><% if (i.paidAmount) { %><div class="muted" style="font-size:0.78rem">part paid</div><% } %></td>
+                <td>
+                  <div class="row-actions">
+                    <% if (!i.invoice) { %>
+                      <form method="post" action="/admin/billing/installments/<%= i.id %>/invoice">
+                        <input type="hidden" name="returnTo" value="/admin/billing/overdue" />
+                        <button class="link-btn" type="submit">Issue invoice</button>
+                      </form>
+                    <% } %>
+                    <%- include('_pay-form', { i: i, currency: i.policy.currency, returnTo: '/admin/billing/overdue', todayIso: formatDate(today) }) %>
+                  </div>
+                </td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

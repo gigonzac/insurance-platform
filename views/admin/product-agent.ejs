@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>New Product (AI Agent) — Back Office</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Back Office</span></div>
+    <nav>
+      <a href="/admin">Policies</a>
+      <a class="active" href="/admin/products">Products</a>
+      <a href="/admin/billing">Billing</a>
+    </nav>
+  </header>
+  <main>
+    <a class="back-link" href="/admin/products">&larr; Back to products</a>
+    <h1>New product — AI agent</h1>
+    <p class="subtitle">Describe the individual life product you want, or attach a policy wording document. The agent will ask questions, then propose a product for you to review and confirm.</p>
+
+    <div id="providerBanner" class="notice provider-banner">Checking connection to <%= providerLabel %>...</div>
+
+    <div class="agent-layout">
+      <div class="card chat-panel">
+        <div id="chatLog" class="chat-log"></div>
+        <form id="chatForm" class="chat-input-row" onsubmit="return false;">
+          <textarea id="chatMessage" rows="2" placeholder="e.g. A 10/15/20/25-year level term life plan for ages 18-64, sum assured £50,000-£1,000,000..."></textarea>
+          <div class="chat-input-actions">
+            <label class="file-label">
+              Attach policy wording
+              <input type="file" id="chatFile" accept=".pdf,.docx,.txt" />
+            </label>
+            <span id="fileName" class="help-text"></span>
+            <button type="button" id="sendBtn">Send</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card proposal-panel hidden" id="proposalPanel">
+        <h2>Proposed product</h2>
+        <p class="disclaimer">
+          Drafted by the AI agent for your review -- not legal advice, and not a substitute for sign-off by a
+          qualified UK compliance/legal professional. The product is created as a <strong>DRAFT</strong> and won't
+          appear on the enrolment portal until you activate it from the product page.
+        </p>
+        <div id="proposalContent"></div>
+        <div class="proposal-actions">
+          <button type="button" id="confirmBtn" class="cta">Create product</button>
+          <span id="confirmStatus" class="help-text"></span>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    var sessionId = null;
+    var chatLog = document.getElementById("chatLog");
+    var chatMessage = document.getElementById("chatMessage");
+    var chatFile = document.getElementById("chatFile");
+    var fileNameLabel = document.getElementById("fileName");
+    var sendBtn = document.getElementById("sendBtn");
+    var proposalPanel = document.getElementById("proposalPanel");
+    var proposalContent = document.getElementById("proposalContent");
+    var confirmBtn = document.getElementById("confirmBtn");
+    var confirmStatus = document.getElementById("confirmStatus");
+    var providerBanner = document.getElementById("providerBanner");
+
+    function appendMessage(role, text) {
+      var div = document.createElement("div");
+      div.className = "chat-msg " + role;
+      var bubble = document.createElement("div");
+      bubble.className = "chat-bubble";
+      bubble.textContent = text;
+      div.appendChild(bubble);
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    fetch("/admin/api/agent/health")
+      .then(function (res) { return res.json(); })
+      .then(function (health) {
+        providerBanner.textContent = health.message;
+        providerBanner.className = "notice provider-banner " + (health.ok ? "ok" : "warn");
+        if (health.ok && chatLog.children.length === 0) {
+          appendMessage("agent", "Tell me about the individual life product you'd like to create -- who it's for, the cover it provides, sums assured, terms available -- or attach a policy wording document and I'll read it first.");
+        }
+      })
+      .catch(function () {
+        providerBanner.textContent = "Could not check the AI agent's connection status.";
+        providerBanner.className = "notice provider-banner warn";
+      });
+
+    chatFile.addEventListener("change", function () {
+      fileNameLabel.textContent = chatFile.files[0] ? chatFile.files[0].name : "";
+    });
+
+    function escapeHtml(s) {
+      var d = document.createElement("div");
+      d.textContent = s || "";
+      return d.innerHTML;
+    }
+
+    function renderProposal(p) {
+      var html = "";
+      html += "<h3>" + escapeHtml(p.productName) + "</h3>";
+      html += "<p class=\"help-text\">" + escapeHtml(p.lineOfBusinessName) + " &middot; code " + escapeHtml(p.productCode) + "</p>";
+      html += "<p>" + escapeHtml(p.description) + "</p>";
+      if (p.termOptions && p.termOptions.length) {
+        html += "<p><strong>Terms:</strong> " + p.termOptions.map(escapeHtml).join(", ") + "</p>";
+      }
+      if (p.coverageDefinitions && p.coverageDefinitions.length) {
+        html += "<p><strong>Coverages</strong></p><ul class=\"coverage-list\">";
+        p.coverageDefinitions.forEach(function (c) {
+          html += "<li>" + escapeHtml(c.name) + (c.isRequired ? " <span class=\"req\">· included</span>" : "") + "</li>";
+        });
+        html += "</ul>";
+      }
+      var allAttrs = (p.policyAttributeDefinitions || []).concat(p.partyAttributeDefinitions || []);
+      if (allAttrs.length) {
+        html += "<p><strong>Questions asked at enrolment</strong></p><ul class=\"coverage-list\">";
+        allAttrs.forEach(function (a) {
+          html += "<li>" + escapeHtml(a.label) + " (" + a.dataType.toLowerCase() + (a.isRequired ? ", required" : "") + ")</li>";
+        });
+        html += "</ul>";
+      }
+      html += "<p><strong>Compliance notes</strong></p><p class=\"compliance-text\">" + escapeHtml(p.complianceNotes) + "</p>";
+      proposalContent.innerHTML = html;
+      proposalPanel.classList.remove("hidden");
+      confirmStatus.textContent = "";
+    }
+
+    function sendMessage() {
+      var text = chatMessage.value.trim();
+      var file = chatFile.files[0];
+      if (!text && !file) return;
+
+      if (text) appendMessage("user", text);
+      if (file) appendMessage("user", "[attached: " + file.name + "]");
+
+      sendBtn.disabled = true;
+      sendBtn.textContent = "Thinking...";
+
+      var formData = new FormData();
+      if (sessionId) formData.append("sessionId", sessionId);
+      formData.append("message", text);
+      if (file) formData.append("document", file);
+
+      fetch("/admin/api/agent/message", { method: "POST", body: formData })
+        .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+        .then(function (result) {
+          if (!result.ok) {
+            appendMessage("agent", "Error: " + (result.data.error || "Something went wrong."));
+            return;
+          }
+          sessionId = result.data.sessionId;
+          appendMessage("agent", result.data.reply);
+          if (result.data.proposal) renderProposal(result.data.proposal);
+        })
+        .catch(function (err) {
+          appendMessage("agent", "Error: " + err.message);
+        })
+        .finally(function () {
+          sendBtn.disabled = false;
+          sendBtn.textContent = "Send";
+          chatMessage.value = "";
+          chatFile.value = "";
+          fileNameLabel.textContent = "";
+        });
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    chatMessage.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+
+    confirmBtn.addEventListener("click", function () {
+      if (!sessionId) return;
+      confirmBtn.disabled = true;
+      confirmStatus.textContent = "Creating product...";
+      fetch("/admin/api/agent/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: sessionId }),
+      })
+        .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+        .then(function (result) {
+          if (!result.ok) {
+            confirmStatus.textContent = "Error: " + (result.data.error || "Could not create the product.");
+            confirmBtn.disabled = false;
+            return;
+          }
+          window.location.href = result.data.redirectUrl;
+        })
+        .catch(function (err) {
+          confirmStatus.textContent = "Error: " + err.message;
+          confirmBtn.disabled = false;
+        });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+<nav class="subnav no-print">
+  <a class="<%= tab === 'overview' ? 'active' : '' %>" href="/admin/billing">Overview</a>
+  <a class="<%= tab === 'overdue' ? 'active' : '' %>" href="/admin/billing/overdue">Overdue</a>
+  <a class="<%= tab === 'invoices' ? 'active' : '' %>" href="/admin/billing/invoices">Invoices</a>
+  <a class="<%= tab === 'payments' ? 'active' : '' %>" href="/admin/billing/payments">Payments</a>
+</nav>
+<% if (msg) { %><div class="notice ok"><%= msg %></div><% } %>
+<% if (err) { %><div class="notice warn"><%= err %></div><% } %>

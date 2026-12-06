@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Back Office — Payments</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('_header') %>
+  <main>
+    <h1>Billing</h1>
+    <p class="subtitle">Every payment received. Total shown: <strong><%= total %></strong>.</p>
+    <%- include('_subnav', { tab: 'payments' }) %>
+
+    <div class="card">
+      <form class="inline-form" method="get" action="/admin/billing/payments" style="max-width:620px">
+        <div><label for="from">Paid from</label><input id="from" type="date" name="from" value="<%= from %>" /></div>
+        <div><label for="to">Paid to</label><input id="to" type="date" name="to" value="<%= to %>" /></div>
+        <div><button class="cta small" type="submit">Filter</button> <% if (from || to) { %><a class="link-btn" href="/admin/billing/payments">Clear</a><% } %></div>
+      </form>
+      <% if (payments.length === 0) { %>
+        <div class="empty">No payments recorded<%= from || to ? ' in this period' : ' yet' %>.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead><tr><th>Paid on</th><th>Policy</th><th>Policyholder</th><th>Instalment</th><th>Invoice</th><th>Method</th><th>Reference</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            <% payments.forEach(function(p) { %>
+              <tr>
+                <td><%= formatDate(p.paidDate) %></td>
+                <td><a href="/admin/billing/policies/<%= p.policyId %>"><%= p.policy.policyNumber %></a></td>
+                <td><%= holderName(p) %></td>
+                <td><%= p.installment.installmentNumber %></td>
+                <td><% if (p.invoice) { %><a href="/admin/billing/invoices/<%= p.installmentId %>"><%= p.invoice.invoiceNumber %></a><% } else { %><span class="muted">—</span><% } %></td>
+                <td><%= p.method ? (paymentMethods[p.method] || p.method) : '—' %></td>
+                <td class="muted"><%= p.reference || '—' %></td>
+                <td class="num"><%= formatMoney(p.currency, p.amount) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

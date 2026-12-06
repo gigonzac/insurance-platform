@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>My Policy — Customer Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="portal-shell">
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Customer Portal</span></div>
+    <nav>
+      <a href="/portal">Browse products</a>
+      <a class="active" href="/portal/lookup">Find my policy</a>
+    </nav>
+  </header>
+  <main>
+    <a class="back-link" href="/portal">&larr; Back to all products</a>
+    <div class="card portal-card">
+      <h1>Find your policy</h1>
+      <p class="subtitle">Enter your policy number and last name to view your coverage. New here? <a href="/portal">Browse our products</a> to apply.</p>
+
+      <% if (error) { %>
+        <div class="error-box"><%= error %></div>
+      <% } %>
+
+      <form class="lookup" method="POST" action="/portal/lookup">
+        <label for="policyNumber">Policy number</label>
+        <input id="policyNumber" name="policyNumber" type="text" required placeholder="e.g. POL-100001" />
+
+        <label for="lastName">Last name on the policy</label>
+        <input id="lastName" name="lastName" type="text" required placeholder="e.g. Smith" />
+
+        <button type="submit">View my policy</button>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Application submitted — Customer Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="portal-shell">
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Customer Portal</span></div>
+    <nav>
+      <a href="/portal">Browse products</a>
+      <a href="/portal/lookup">Find my policy</a>
+    </nav>
+  </header>
+  <main>
+    <div class="card portal-card confirmation">
+      <div class="confirmation-icon">&#10003;</div>
+      <h1>Application submitted</h1>
+      <p class="subtitle">Thanks for applying for <strong><%= product.name %></strong>. Your application is being reviewed.</p>
+
+      <div class="kv">
+        <div class="label">Policy number</div><div><strong><%= policy.policyNumber %></strong></div>
+        <div class="label">Status</div><div><span class="badge <%= policy.status %>"><%= policy.status %></span></div>
+        <div class="label">Requested start date</div><div><%= policy.effectiveDate.toISOString().slice(0,10) %></div>
+        <div class="label">Annual premium</div>
+        <div>
+          <% if (policy.totalPremium !== null) { %>
+            <strong><%= policy.currency %> <%= Number(policy.totalPremium).toFixed(2) %></strong>
+          <% } else { %>
+            To be confirmed by our team
+          <% } %>
+        </div>
+        <div class="label">Payment frequency</div><div><%= policy.billingFrequency.replace("_", "-").toLowerCase() %></div>
+      </div>
+
+      <% if (needsManualPricing) { %>
+        <p class="help-text" style="margin-top:16px;">We couldn't calculate your premium automatically from the details you gave. Our team will review your application and confirm the price.</p>
+      <% } %>
+
+      <% if (premiumBreakdown.length > 1) { %>
+        <h2 style="margin-top:24px;">How your premium is made up</h2>
+        <table>
+          <tbody>
+            <% premiumBreakdown.forEach(function(b) { %>
+              <tr><td><%= b.label %></td><td><%= policy.currency %> <%= b.amount.toFixed(2) %></td></tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+
+      <% if (policy.coverages.length > 0) { %>
+        <h2 style="margin-top:24px;">Your coverages</h2>
+        <table>
+          <thead><tr><th>Coverage</th><th>Limit</th><th>Deductible</th></tr></thead>
+          <tbody>
+            <% policy.coverages.forEach(function(c) { %>
+              <tr>
+                <td><%= c.coverageDefinition.name %></td>
+                <td><%= c.limit !== null ? policy.currency + " " + c.limit : "—" %></td>
+                <td><%= c.deductible !== null ? policy.currency + " " + c.deductible : "—" %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+
+      <% if (policy.installments.length > 0) { %>
+        <h2 style="margin-top:24px;">Payment schedule</h2>
+        <table>
+          <thead><tr><th>#</th><th>Due date</th><th>Amount</th></tr></thead>
+          <tbody>
+            <% policy.installments.forEach(function(i) { %>
+              <tr>
+                <td><%= i.installmentNumber %></td>
+                <td><%= i.dueDate.toISOString().slice(0,10) %></td>
+                <td><%= policy.currency %> <%= Number(i.amount).toFixed(2) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+
+      <p class="help-text" style="margin-top:20px;">
+        Keep your policy number safe — you'll need it, along with your last name, to look up this application on the
+        <a href="/portal/lookup">policy lookup page</a> once it's been activated.
+      </p>
+
+      <a class="back-link" href="/portal">&larr; Browse more products</a>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<%#
+  Policy lifecycle actions (bind, issue, cancel, amend, renew) + amendment history.
+  Included from admin/policy-detail.ejs. Data comes from res.locals.lifecycle,
+  set in src/policyLifecycleRoutes.ts.
+%>
+<% var lc = locals.lifecycle; %>
+<% if (lc) { %>
+  <% if (lc.notice) { %><div class="notice ok-notice"><%= lc.notice %></div><% } %>
+  <% if (lc.error) { %><div class="error-box"><%= lc.error %></div><% } %>
+
+  <% if (lc.renewedFrom || lc.renewals.length > 0 || policy.issueDate || policy.cancellationDate) { %>
+  <div class="card">
+    <h2>Lifecycle</h2>
+    <div class="kv">
+      <% if (policy.issueDate) { %><div class="label">Issued</div><div><%= policy.issueDate.toISOString().slice(0,10) %></div><% } %>
+      <% if (policy.cancellationDate) { %>
+        <div class="label">Cancelled from</div><div><%= policy.cancellationDate.toISOString().slice(0,10) %></div>
+        <div class="label">Cancellation reason</div><div><%= policy.cancellationReason || "—" %></div>
+      <% } %>
+      <% if (lc.renewedFrom) { %>
+        <div class="label">Renewal of</div><div><a href="/admin/policies/<%= lc.renewedFrom.id %>"><%= lc.renewedFrom.policyNumber %></a> (<%= lc.renewedFrom.status %>)</div>
+      <% } %>
+      <% lc.renewals.forEach(function(r) { %>
+        <div class="label">Renewed as</div><div><a href="/admin/policies/<%= r.id %>"><%= r.policyNumber %></a> (<%= r.status %>)</div>
+      <% }); %>
+    </div>
+  </div>
+  <% } %>
+
+  <div class="card">
+    <h2>Actions</h2>
+    <% if (lc.actions.length === 0) { %>
+      <div class="empty">No actions available for a <%= policy.status %> policy.</div>
+    <% } %>
+
+    <div class="lifecycle-actions">
+      <% if (lc.actions.includes("bind")) { %>
+      <details class="action-panel" open>
+        <summary>Bind policy</summary>
+        <p class="help-text">Confirms cover. The policy becomes ACTIVE, required coverages are added if missing, and the installment schedule is created from the billing frequency (<%= policy.billingFrequency %>).</p>
+        <form method="POST" action="/admin/policies/<%= policy.id %>/bind" class="action-form">
+          <label>Agreed total premium (<%= policy.currency %>)
+            <input type="number" name="premium" step="0.01" min="0.01" required value="<%= policy.totalPremium ?? '' %>" />
+          </label>
+          <button type="submit" class="cta">Bind</button>
+        </form>
+      </details>
+      <% } %>
+
+      <% if (lc.actions.includes("issue")) { %>
+      <details class="action-panel" open>
+        <summary>Issue policy</summary>
+        <p class="help-text">Records today as the issue date (policy documents sent to the customer).</p>
+        <form method="POST" action="/admin/policies/<%= policy.id %>/issue" class="action-form">
+          <button type="submit" class="cta">Issue</button>
+        </form>
+      </details>
+      <% } %>
+
+      <% if (lc.actions.includes("amend")) { %>
+      <details class="action-panel">
+        <summary>Amend policy</summary>
+        <p class="help-text">Records a mid-term change and applies it straight away. A premium change is spread over the unpaid installments due from the amendment date.</p>
+        <form method="POST" action="/admin/policies/<%= policy.id %>/amend" class="action-form">
+          <label>Type
+            <select name="type" required>
+              <% lc.amendmentTypes.forEach(function(t) { %><option value="<%= t %>"><%= t.replace(/_/g, " ").toLowerCase() %></option><% }); %>
+            </select>
+          </label>
+          <label>If other, type name <input type="text" name="otherType" placeholder="e.g. ADD_DRIVER" /></label>
+          <label>Effective from <input type="date" name="effectiveDate" required value="<%= lc.today %>" /></label>
+          <label>Description <input type="text" name="description" placeholder="What changed and why" /></label>
+          <label>Premium change (<%= policy.currency %>, use minus for a refund)
+            <input type="number" name="premiumChange" step="0.01" value="0" />
+          </label>
+          <% lc.fieldDefs.forEach(function(def) { %>
+            <% var cur = (policy.customFields || {})[def.key]; var val = cur === undefined || cur === null ? "" : cur; %>
+            <label><%= def.label %><% if (def.isRequired) { %> *<% } %>
+              <% if (def.dataType === "ENUM") { %>
+                <select name="policyFields[<%= def.key %>]">
+                  <option value="">Select&hellip;</option>
+                  <% (def.options || []).forEach(function(opt) { %>
+                    <option value="<%= opt.value %>" <%= val === opt.value ? "selected" : "" %>><%= opt.label %></option>
+                  <% }); %>
+                </select>
+              <% } else if (def.dataType === "BOOLEAN") { %>
+                <input type="checkbox" name="policyFields[<%= def.key %>]" value="true" <%= val ? "checked" : "" %> />
+              <% } else if (def.dataType === "DATE") { %>
+                <input type="date" name="policyFields[<%= def.key %>]" value="<%= String(val).slice(0,10) %>" />
+              <% } else if (def.dataType === "NUMBER" || def.dataType === "MONEY") { %>
+                <input type="number" step="any" name="policyFields[<%= def.key %>]" value="<%= val %>" />
+              <% } else { %>
+                <input type="text" name="policyFields[<%= def.key %>]" value="<%= typeof val === 'object' ? JSON.stringify(val) : val %>" />
+              <% } %>
+            </label>
+          <% }); %>
+          <button type="submit" class="cta">Apply amendment</button>
+        </form>
+      </details>
+      <% } %>
+
+      <% if (lc.actions.includes("renew")) { %>
+      <details class="action-panel">
+        <summary>Renew policy</summary>
+        <p class="help-text">Creates the next term as a new quoted policy starting <%= policy.expirationDate.toISOString().slice(0,10) %>, copying parties, coverages and details. You then check the premium and bind it.</p>
+        <form method="POST" action="/admin/policies/<%= policy.id %>/renew" class="action-form">
+          <button type="submit" class="cta">Create renewal</button>
+        </form>
+      </details>
+      <% } %>
+
+      <% if (lc.actions.includes("cancel")) { %>
+      <details class="action-panel">
+        <summary>Cancel policy</summary>
+        <p class="help-text">Ends cover from the date below. Return premium is worked out pro-rata on the unexpired days, and unpaid installments after that date are cancelled.</p>
+        <form method="POST" action="/admin/policies/<%= policy.id %>/cancel" class="action-form">
+          <label>Cancel from <input type="date" name="cancellationDate" required value="<%= lc.today %>" /></label>
+          <label>Reason <input type="text" name="reason" required placeholder="e.g. Customer request, non-payment" /></label>
+          <button type="submit" class="cta secondary">Cancel policy</button>
+        </form>
+      </details>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Amendment history</h2>
+    <% if (policy.endorsements.length === 0) { %>
+      <div class="empty">No amendments yet.</div>
+    <% } else { %>
+      <table>
+        <thead><tr><th>#</th><th>Type</th><th>Effective</th><th>Status</th><th>Premium change</th><th>Changes</th></tr></thead>
+        <tbody>
+          <% policy.endorsements.forEach(function(e) { %>
+            <tr>
+              <td><%= e.endorsementNumber %></td>
+              <td><%= e.type %><% if (e.description) { %><div class="help-text"><%= e.description %></div><% } %></td>
+              <td><%= e.effectiveDate.toISOString().slice(0,10) %></td>
+              <td><%= e.status %></td>
+              <td><%= e.premiumChange ?? "—" %></td>
+              <td>
+                <% Object.entries(e.changes || {}).forEach(function([k, v]) { %>
+                  <div><strong><%= k %></strong>: <%= v && v.before != null ? JSON.stringify(v.before) + " → " : "" %><%= v ? JSON.stringify(v.after) : "" %></div>
+                <% }); %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+<% } %>

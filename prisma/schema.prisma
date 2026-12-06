@@ -1,0 +1,616 @@
+// ============================================================================
+// Insurance Policy Data Model
+// ----------------------------------------------------------------------------
+// Design goal: a CORE schema that is the same for every insurer, plus a
+// CUSTOMIZATION layer (AttributeDefinition + customFields JSON columns) that
+// lets each insurance company define its own products, coverages, and extra
+// fields WITHOUT schema migrations or code changes.
+//
+// See README.md in the project root for the full explanation of how the
+// customization layer works.
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS — kept small and structural. Anything insurer-specific (lines of
+// business, coverage categories, endorsement types) is modeled as DATA
+// (rows in a table) rather than as an enum, so insurers can extend it
+// themselves.
+// ============================================================================
+
+enum PartyType {
+  INDIVIDUAL
+  ORGANIZATION
+}
+
+enum PartyStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  RETIRED
+}
+
+enum PolicyStatus {
+  DRAFT
+  QUOTED
+  ACTIVE
+  LAPSED
+  CANCELLED
+  EXPIRED
+  RENEWED
+  REINSTATED
+}
+
+enum PolicyPartyRole {
+  POLICYHOLDER
+  INSURED
+  ADDITIONAL_INSURED
+  BENEFICIARY
+  PAYER
+  AGENT
+  BROKER
+  LOSS_PAYEE
+}
+
+enum CoverageStatus {
+  ACTIVE
+  REMOVED
+  SUSPENDED
+}
+
+enum EndorsementStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  APPLIED
+  REJECTED
+}
+
+enum BillingFrequency {
+  SINGLE_PREMIUM
+  ANNUAL
+  SEMI_ANNUAL
+  QUARTERLY
+  MONTHLY
+}
+
+enum InstallmentStatus {
+  SCHEDULED
+  INVOICED
+  PAID
+  OVERDUE
+  WAIVED
+  CANCELLED
+}
+
+enum AddressType {
+  MAILING
+  RESIDENTIAL
+  BUSINESS
+  RISK_LOCATION
+  BILLING
+}
+
+// Which entity an AttributeDefinition (custom field) or Document attaches to.
+enum AttributeEntityType {
+  POLICY
+  PARTY
+  COVERAGE
+  ENDORSEMENT
+}
+
+enum AttributeDataType {
+  STRING
+  NUMBER
+  BOOLEAN
+  DATE
+  DATETIME
+  ENUM
+  MONEY
+  JSON
+}
+
+// A CalculationRule's purpose: what it computes.
+enum CalculationKind {
+  PREMIUM
+  ELIGIBILITY
+  DERIVED
+}
+
+// ============================================================================
+// TENANT — one row per insurance company using the platform. Every
+// customizable entity is scoped under a Tenant so each insurer's products,
+// fields, and data are isolated from every other insurer.
+// ============================================================================
+
+model Tenant {
+  id         String   @id @default(cuid())
+  code       String   @unique // short slug, e.g. "acme-insurance"
+  name       String
+  legalName  String?
+  status     PartyStatus @default(ACTIVE)
+  settings   Json     @default("{}") // branding, defaults, locale, etc.
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  linesOfBusiness      LineOfBusiness[]
+  products             Product[]
+  attributeDefinitions AttributeDefinition[]
+  parties              Party[]
+  policies             Policy[]
+  documents            Document[]
+  invoices             Invoice[]
+  payments             Payment[]
+
+  @@map("tenants")
+}
+
+// ============================================================================
+// LINE OF BUSINESS — insurer-defined taxonomy (Auto, Home, Life, Cyber, Pet,
+// ...). Stored as data, not an enum, so an insurer can add new lines without
+// a code change.
+// ============================================================================
+
+model LineOfBusiness {
+  id       String  @id @default(cuid())
+  tenantId String
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code     String // e.g. "AUTO", "HOME", "LIFE"
+  name     String
+  isActive Boolean @default(true)
+
+  products Product[]
+
+  @@unique([tenantId, code])
+  @@map("lines_of_business")
+}
+
+// ============================================================================
+// PRODUCT — an insurer's specific policy template (e.g. "Acme Auto Plus v3").
+// Versioned: a Policy always points at the exact Product version it was
+// written under, so changing a product later never rewrites history.
+// ============================================================================
+
+model Product {
+  id               String        @id @default(cuid())
+  tenantId         String
+  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  lineOfBusinessId String
+  lineOfBusiness   LineOfBusiness @relation(fields: [lineOfBusinessId], references: [id])
+  code             String // stable identifier across versions, e.g. "AUTO_PLUS"
+  name             String
+  description      String?
+  version          Int           @default(1)
+  status           ProductStatus @default(DRAFT)
+  effectiveFrom    DateTime?
+  effectiveTo      DateTime?
+  config           Json          @default("{}") // rating rules, term length options, etc.
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  attributeDefinitions AttributeDefinition[]
+  coverageDefinitions  CoverageDefinition[]
+  calculationRules     CalculationRule[]
+  policies             Policy[]
+
+  @@unique([tenantId, code, version])
+  @@map("products")
+}
+
+// ============================================================================
+// ATTRIBUTE DEFINITION — the heart of the customization layer.
+// An insurer creates one row per custom field it needs on POLICY, PARTY,
+// COVERAGE, or ENDORSEMENT, scoped to a specific Product (or tenant-wide if
+// productId is null). The application validates and renders customFields
+// JSON against these rows — see src/lib/customFields.ts.
+// ============================================================================
+
+model AttributeDefinition {
+  id          String              @id @default(cuid())
+  tenantId    String
+  tenant      Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId   String? // null = applies tenant-wide, regardless of product
+  product     Product?            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  entityType  AttributeEntityType
+  key         String // machine name, e.g. "vehicle_vin"
+  label       String // display label, e.g. "Vehicle VIN"
+  dataType    AttributeDataType
+  isRequired  Boolean             @default(false)
+  defaultValue Json?
+  options     Json? // for ENUM: [{ "value": "x", "label": "X" }, ...]
+  validation  Json? // { min, max, minLength, maxLength, regex }
+  helpText    String?
+  displayOrder Int                @default(0)
+  isActive    Boolean             @default(true)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([tenantId, productId, entityType, key])
+  @@index([tenantId, entityType])
+  @@map("attribute_definitions")
+}
+
+// ============================================================================
+// COVERAGE DEFINITION — the coverages a Product offers (e.g. "Bodily Injury
+// Liability", "Dwelling Coverage"), each insurer-defined. A Policy's actual
+// Coverage rows reference these to know what limits/deductibles apply.
+// ============================================================================
+
+model CoverageDefinition {
+  id                String   @id @default(cuid())
+  productId         String
+  product           Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  code              String // e.g. "BI_LIABILITY"
+  name              String
+  description       String?
+  category          String? // insurer-defined grouping, e.g. "LIABILITY", "PHYSICAL_DAMAGE"
+  isRequired        Boolean  @default(false)
+  sumInsuredApplies Boolean  @default(false)
+  defaultLimit      Decimal? @db.Decimal(18, 2)
+  defaultDeductible Decimal? @db.Decimal(18, 2)
+  config            Json     @default("{}")
+
+  coverages Coverage[]
+
+  @@unique([productId, code])
+  @@map("coverage_definitions")
+}
+
+// ============================================================================
+// CALCULATION RULE — a safe, sandboxed formula attached to a Product that
+// computes a premium, an eligibility check, or a derived display value from
+// the product's own AttributeDefinition fields (plus the applicant's age).
+//
+// A formula is NOT executable code: it's parsed and evaluated by
+// src/lib/calculationEngine.ts using a restricted math/logic expression
+// grammar (expr-eval-fork) with assignment, string concatenation, and
+// property/member access all disabled, and every variable name checked
+// against the product's own attribute keys before it's allowed to run.
+// See that file for the full safety rationale.
+// ============================================================================
+
+model CalculationRule {
+  id             String            @id @default(cuid())
+  productId      String
+  product        Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  kind           CalculationKind
+  key            String // machine name, e.g. "annual_premium", "min_age_check"
+  label          String // human label, e.g. "Annual Premium"
+  formula        String // safe expression, e.g. sum_assured * 0.002 * (smoker_status == "SMOKER" ? 1.5 : 1)
+  outputType     AttributeDataType @default(NUMBER) // NUMBER for PREMIUM/DERIVED, BOOLEAN for ELIGIBILITY
+  resultField    String? // for DERIVED: which POLICY customFields key to store the result under
+  failureMessage String? // for ELIGIBILITY: shown to the applicant when the rule evaluates false
+  helpText       String?
+  displayOrder   Int               @default(0)
+  isActive       Boolean           @default(true)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([productId, key])
+  @@map("calculation_rules")
+}
+
+// ============================================================================
+// PARTY — any person or organization involved in a policy: policyholder,
+// insured, beneficiary, agent, broker, payer, etc. One table for both
+// individuals and organizations (discriminated by partyType) so the same
+// person can play different roles across different policies.
+// ============================================================================
+
+model Party {
+  id       String      @id @default(cuid())
+  tenantId String
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  partyType PartyType
+  status   PartyStatus @default(ACTIVE)
+
+  // Individual fields (null for organizations)
+  firstName   String?
+  middleName  String?
+  lastName    String?
+  dateOfBirth DateTime?
+  gender      String?
+
+  // Organization fields (null for individuals)
+  organizationName   String?
+  registrationNumber String?
+
+  // Shared fields
+  taxId             String?
+  email             String?
+  phone             String?
+  preferredLanguage String?
+  customFields      Json     @default("{}")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  addresses     Address[]
+  policyLinks   PolicyParty[]
+  documents     Document[]
+
+  @@index([tenantId, partyType])
+  @@map("parties")
+}
+
+// ============================================================================
+// ADDRESS — belongs to a Party (mailing/residential/billing) and/or directly
+// to a Policy (risk location, e.g. the insured property's address, which
+// may differ from the policyholder's own address).
+// ============================================================================
+
+model Address {
+  id        String      @id @default(cuid())
+  partyId   String?
+  party     Party?      @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  policyId  String?
+  policy    Policy?     @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  type      AddressType
+  line1     String
+  line2     String?
+  city      String?
+  region    String? // state/province
+  postalCode String?
+  country   String // ISO 3166-1 alpha-2
+  isPrimary Boolean     @default(false)
+  customFields Json     @default("{}")
+
+  @@index([partyId])
+  @@index([policyId])
+  @@map("addresses")
+}
+
+// ============================================================================
+// POLICY — the core contract. Carries only fields common to every line of
+// business; anything product-specific lives in customFields (validated
+// against AttributeDefinition rows for this product).
+// ============================================================================
+
+model Policy {
+  id              String       @id @default(cuid())
+  tenantId        String
+  tenant          Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product      @relation(fields: [productId], references: [id])
+  policyNumber    String
+  status          PolicyStatus @default(DRAFT)
+
+  effectiveDate     DateTime
+  expirationDate    DateTime
+  issueDate         DateTime?
+  cancellationDate  DateTime?
+  cancellationReason String?
+
+  currency        String   @default("USD") // ISO 4217
+  totalPremium    Decimal? @db.Decimal(18, 2)
+  billingFrequency BillingFrequency @default(ANNUAL)
+
+  // Self-relation: chain of renewals (each renewal points back at the prior term)
+  renewedFromId String?
+  renewedFrom   Policy?  @relation("PolicyRenewals", fields: [renewedFromId], references: [id])
+  renewals      Policy[] @relation("PolicyRenewals")
+
+  customFields Json     @default("{}")
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  parties      PolicyParty[]
+  coverages    Coverage[]
+  endorsements Endorsement[]
+  installments Installment[]
+  documents    Document[]
+  addresses    Address[]
+  invoices     Invoice[]
+  payments     Payment[]
+
+  @@unique([tenantId, policyNumber])
+  @@index([tenantId, status])
+  @@index([productId])
+  @@map("policies")
+}
+
+// ============================================================================
+// POLICY PARTY — join table linking a Party to a Policy with a role. A
+// single party can appear on a policy multiple times with different roles
+// (e.g. policyholder AND beneficiary).
+// ============================================================================
+
+model PolicyParty {
+  id           String          @id @default(cuid())
+  policyId     String
+  policy       Policy          @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  partyId      String
+  party        Party           @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  role         PolicyPartyRole
+  isPrimary    Boolean         @default(false)
+  allocationPercentage Decimal? @db.Decimal(5, 2) // e.g. beneficiary split
+  effectiveDate DateTime?
+  endDate       DateTime?
+  customFields  Json           @default("{}")
+
+  @@unique([policyId, partyId, role])
+  @@index([partyId])
+  @@map("policy_parties")
+}
+
+// ============================================================================
+// COVERAGE — an actual coverage line on a policy, instantiated from a
+// CoverageDefinition with the specific limits/deductibles/premium agreed.
+// ============================================================================
+
+model Coverage {
+  id                   String         @id @default(cuid())
+  policyId             String
+  policy               Policy         @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  coverageDefinitionId String
+  coverageDefinition   CoverageDefinition @relation(fields: [coverageDefinitionId], references: [id])
+  status               CoverageStatus @default(ACTIVE)
+  limit                Decimal?       @db.Decimal(18, 2)
+  deductible           Decimal?       @db.Decimal(18, 2)
+  sumInsured           Decimal?       @db.Decimal(18, 2)
+  premium              Decimal?       @db.Decimal(18, 2)
+  effectiveDate        DateTime?
+  expirationDate       DateTime?
+  customFields         Json           @default("{}")
+
+  @@index([policyId])
+  @@map("coverages")
+}
+
+// ============================================================================
+// ENDORSEMENT — a tracked amendment to a policy (address change, coverage
+// change, added driver, cancellation, etc.). `changes` stores a generic
+// before/after snapshot so any field on the policy can be amended without
+// new schema for each endorsement type.
+// ============================================================================
+
+model Endorsement {
+  id                String            @id @default(cuid())
+  policyId          String
+  policy            Policy            @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  endorsementNumber Int
+  type              String // insurer-defined, e.g. "ADDRESS_CHANGE", "ADD_DRIVER"
+  status            EndorsementStatus @default(DRAFT)
+  requestedDate     DateTime          @default(now())
+  effectiveDate     DateTime
+  description       String?
+  premiumChange     Decimal?          @db.Decimal(18, 2)
+  changes           Json              @default("{}") // { field: { before, after } }
+  customFields      Json              @default("{}")
+  createdAt         DateTime          @default(now())
+
+  @@unique([policyId, endorsementNumber])
+  @@map("endorsements")
+}
+
+// ============================================================================
+// INSTALLMENT — billing schedule for a policy's premium.
+// ============================================================================
+
+model Installment {
+  id                String            @id @default(cuid())
+  policyId          String
+  policy            Policy            @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  installmentNumber Int
+  dueDate           DateTime
+  amount            Decimal           @db.Decimal(18, 2)
+  status            InstallmentStatus @default(SCHEDULED)
+  // paidDate / paidAmount are running totals kept in step with the Payment
+  // rows below (latest payment date, sum of payments), so existing screens
+  // and the portal can keep reading them directly.
+  paidDate          DateTime?
+  paidAmount        Decimal?          @db.Decimal(18, 2)
+
+  invoice  Invoice?
+  payments Payment[]
+
+  @@unique([policyId, installmentNumber])
+  @@map("installments")
+}
+
+// ============================================================================
+// INVOICE — issued for one Installment. Created when the back office issues
+// the invoice; keeps its own number, issue date and amount so it stays
+// unchanged even if the instalment is later amended.
+// ============================================================================
+
+enum InvoiceStatus {
+  OPEN
+  PAID
+  VOID
+}
+
+model Invoice {
+  id            String        @id @default(cuid())
+  tenantId      String
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  policyId      String
+  policy        Policy        @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  installmentId String        @unique
+  installment   Installment   @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+  invoiceNumber String
+  issueDate     DateTime
+  dueDate       DateTime
+  amount        Decimal       @db.Decimal(18, 2)
+  currency      String
+  status        InvoiceStatus @default(OPEN)
+  issuedBy      String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  payments Payment[]
+
+  @@unique([tenantId, invoiceNumber])
+  @@index([policyId])
+  @@map("invoices")
+}
+
+// ============================================================================
+// PAYMENT — one row per amount received. Never deleted: an instalment with
+// payments can't be removed (onDelete: NoAction) so payment history is kept.
+// ============================================================================
+
+model Payment {
+  id            String      @id @default(cuid())
+  tenantId      String
+  tenant        Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  policyId      String
+  policy        Policy      @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  installmentId String
+  installment   Installment @relation(fields: [installmentId], references: [id], onDelete: NoAction)
+  invoiceId     String?
+  invoice       Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  amount        Decimal     @db.Decimal(18, 2)
+  currency      String
+  paidDate      DateTime
+  method        String? // insurer-defined, e.g. "BANK_TRANSFER", "DIRECT_DEBIT", "CARD"
+  reference     String? // bank / card reference
+  notes         String?
+  recordedBy    String?
+  createdAt     DateTime    @default(now())
+
+  @@index([policyId])
+  @@index([installmentId])
+  @@index([paidDate])
+  @@map("payments")
+}
+
+// ============================================================================
+// DOCUMENT — files attached to a policy and/or party (declarations page,
+// ID scans, signed forms, ...).
+// ============================================================================
+
+model Document {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  policyId    String?
+  policy      Policy?  @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  partyId     String?
+  party       Party?   @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  fileName    String
+  fileType    String
+  storagePath String // path or URL in the configured storage backend
+  uploadedBy  String?
+  uploadedAt  DateTime @default(now())
+  customFields Json    @default("{}")
+
+  @@index([policyId])
+  @@index([partyId])
+  @@map("documents")
+}

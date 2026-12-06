@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Back Office — Billing</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <%- include('_header') %>
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Billing</h1>
+        <p class="subtitle">Payment schedules, payments received, overdue instalments and invoices.</p>
+      </div>
+    </div>
+    <%- include('_subnav', { tab: 'overview' }) %>
+
+    <div class="tiles">
+      <div class="tile danger">
+        <div class="tile-label">Overdue</div>
+        <div class="tile-value"><%= overdueTotal %></div>
+        <div class="tile-sub"><%= overdueCount %> instalment<%= overdueCount === 1 ? '' : 's' %></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Due in the next 30 days</div>
+        <div class="tile-value"><%= dueSoonTotal %></div>
+        <div class="tile-sub"><%= dueSoon.length %> instalment<%= dueSoon.length === 1 ? '' : 's' %></div>
+      </div>
+      <div class="tile ok">
+        <div class="tile-label">Collected this month</div>
+        <div class="tile-value"><%= collectedTotal %></div>
+        <div class="tile-sub"><a href="/admin/billing/payments"><%= paymentsThisMonthCount %> payment<%= paymentsThisMonthCount === 1 ? '' : 's' %></a> since the 1st</div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Policies with no schedule</div>
+        <div class="tile-value"><%= unscheduled.length %></div>
+        <div class="tile-sub">Quoted or active</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Overdue instalments</h2>
+        <% if (overdueCount > 0) { %><a class="link-btn" href="/admin/billing/overdue">See all <%= overdueCount %></a><% } %>
+      </div>
+      <% if (overdue.length === 0) { %>
+        <div class="empty">Nothing overdue.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead><tr><th>Policy</th><th>Policyholder</th><th>#</th><th>Due</th><th>Days late</th><th class="num">Outstanding</th></tr></thead>
+          <tbody>
+            <% overdue.forEach(function(i) { %>
+              <tr>
+                <td><a href="/admin/billing/policies/<%= i.policyId %>"><%= i.policy.policyNumber %></a></td>
+                <td><%= holderName(i) %></td>
+                <td><%= i.installmentNumber %></td>
+                <td><%= formatDate(i.dueDate) %></td>
+                <td class="danger-text"><%= daysBetween(i.dueDate, today) %></td>
+                <td class="num"><%= formatMoney(i.policy.currency, outstanding(i)) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Due in the next 30 days</h2>
+        <% if (toInvoiceCount > 0) { %>
+          <form method="post" action="/admin/billing/invoice-due">
+            <input type="hidden" name="days" value="30" />
+            <button class="cta small" type="submit">Issue <%= toInvoiceCount %> invoice<%= toInvoiceCount === 1 ? '' : 's' %></button>
+          </form>
+        <% } %>
+      </div>
+      <% if (dueSoon.length === 0) { %>
+        <div class="empty">Nothing due in the next 30 days.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead><tr><th>Policy</th><th>Policyholder</th><th>#</th><th>Due</th><th>Status</th><th class="num">Amount</th></tr></thead>
+          <tbody>
+            <% dueSoon.forEach(function(i) { %>
+              <tr>
+                <td><a href="/admin/billing/policies/<%= i.policyId %>"><%= i.policy.policyNumber %></a></td>
+                <td><%= holderName(i) %></td>
+                <td><%= i.installmentNumber %></td>
+                <td><%= formatDate(i.dueDate) %></td>
+                <td><span class="badge <%= i.status %>"><%= i.status %></span></td>
+                <td class="num"><%= formatMoney(i.policy.currency, outstanding(i)) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+
+    <div class="card">
+      <h2>Policies with no payment schedule</h2>
+      <% if (unscheduled.length === 0) { %>
+        <div class="empty">Every quoted and active policy has a schedule.</div>
+      <% } else { %>
+        <table class="tight">
+          <thead><tr><th>Policy</th><th>Status</th><th>Product</th><th>Policyholder</th><th>Frequency</th><th class="num">Premium</th><th></th></tr></thead>
+          <tbody>
+            <% unscheduled.forEach(function(p) { %>
+              <tr>
+                <td><a href="/admin/policies/<%= p.id %>"><%= p.policyNumber %></a></td>
+                <td><span class="badge <%= p.status %>"><%= p.status %></span></td>
+                <td><%= p.product.name %></td>
+                <td><%= p.parties[0] ? partyDisplayName(p.parties[0].party) : '—' %></td>
+                <td><%= frequencyLabels[p.billingFrequency] %></td>
+                <td class="num"><%= p.totalPremium ? formatMoney(p.currency, p.totalPremium) : '—' %></td>
+                <td class="num"><a class="link-btn" href="/admin/billing/policies/<%= p.id %>">Create schedule</a></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

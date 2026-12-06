@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title><%= product.name %> — Back Office</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Back Office</span></div>
+    <nav>
+      <a href="/admin">Policies</a>
+      <a class="active" href="/admin/products">Products</a>
+      <a href="/admin/billing">Billing</a>
+    </nav>
+  </header>
+  <main>
+    <a class="back-link" href="/admin/products">&larr; Back to products</a>
+
+    <div class="card">
+      <div class="page-head">
+        <div>
+          <span class="badge lob"><%= product.lineOfBusiness.name %></span>
+          <h1><%= product.name %> <span class="badge <%= product.status %>"><%= product.status %></span></h1>
+          <p class="subtitle"><code><%= product.code %></code> · version <%= product.version %> · <%= product._count.policies %> polic<%= product._count.policies === 1 ? "y" : "ies" %></p>
+        </div>
+        <form method="POST" action="/admin/products/<%= product.id %>/<%= product.status === 'ACTIVE' ? 'retire' : 'activate' %>">
+          <% if (product.status === "DRAFT") { %>
+            <button type="submit" class="cta">Activate (go live on portal)</button>
+          <% } else if (product.status === "ACTIVE") { %>
+            <button type="submit" class="cta secondary">Retire</button>
+          <% } %>
+        </form>
+      </div>
+      <p><%= product.description || "No description provided." %></p>
+
+      <% if (product.status === "DRAFT") { %>
+        <div class="notice">
+          This product was created as a <strong>draft</strong> and is not visible on the enrolment portal yet.
+          Review the coverages, questions, and compliance notes below, then click "Activate" once a suitable
+          person has signed off on it.
+        </div>
+      <% } %>
+    </div>
+
+    <% var complianceNotes = product.config && product.config.complianceNotes; %>
+    <% if (complianceNotes) { %>
+      <div class="card compliance-card">
+        <h2>Compliance notes</h2>
+        <p class="disclaimer">
+          These notes were drafted by the AI product-creation agent to prompt a compliance review -- they are
+          not legal advice and are not a substitute for sign-off by a qualified UK compliance/legal professional.
+        </p>
+        <p class="compliance-text"><%= complianceNotes %></p>
+      </div>
+    <% } %>
+
+    <div class="card">
+      <h2>Coverages</h2>
+      <% if (product.coverageDefinitions.length === 0) { %>
+        <div class="empty">No coverages defined.</div>
+      <% } else { %>
+        <table>
+          <thead><tr><th>Name</th><th>Category</th><th>Required</th><th>Default limit</th><th>Default deductible</th></tr></thead>
+          <tbody>
+            <% product.coverageDefinitions.forEach(function(c) { %>
+              <tr>
+                <td><%= c.name %><% if (c.description) { %><div class="help-text"><%= c.description %></div><% } %></td>
+                <td><%= c.category || "—" %></td>
+                <td><%= c.isRequired ? "Yes" : "No" %></td>
+                <td><%= c.defaultLimit ?? "—" %></td>
+                <td><%= c.defaultDeductible ?? "—" %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+
+    <% var policyAttrs = product.attributeDefinitions.filter(function(a){ return a.entityType === "POLICY"; }); %>
+    <% var partyAttrs = product.attributeDefinitions.filter(function(a){ return a.entityType === "PARTY"; }); %>
+
+    <div class="card">
+      <h2>Questions asked at enrolment</h2>
+      <p class="subtitle">Policy-level details</p>
+      <% if (policyAttrs.length === 0) { %>
+        <div class="empty">None defined.</div>
+      <% } else { %>
+        <table>
+          <thead><tr><th>Label</th><th>Key</th><th>Type</th><th>Required</th></tr></thead>
+          <tbody>
+            <% policyAttrs.forEach(function(a) { %>
+              <tr><td><%= a.label %></td><td><code><%= a.key %></code></td><td><%= a.dataType %></td><td><%= a.isRequired ? "Yes" : "No" %></td></tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+
+      <p class="subtitle" style="margin-top:20px;">Applicant details</p>
+      <% if (partyAttrs.length === 0) { %>
+        <div class="empty">None defined.</div>
+      <% } else { %>
+        <table>
+          <thead><tr><th>Label</th><th>Key</th><th>Type</th><th>Required</th></tr></thead>
+          <tbody>
+            <% partyAttrs.forEach(function(a) { %>
+              <tr><td><%= a.label %></td><td><code><%= a.key %></code></td><td><%= a.dataType %></td><td><%= a.isRequired ? "Yes" : "No" %></td></tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

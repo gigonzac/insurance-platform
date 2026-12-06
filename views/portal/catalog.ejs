@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Our Products — Customer Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="portal-shell">
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Customer Portal</span></div>
+    <nav>
+      <a class="active" href="/portal">Browse products</a>
+      <a href="/portal/lookup">Find my policy</a>
+    </nav>
+  </header>
+  <main>
+    <div class="portal-intro">
+      <h1>Choose a product to enrol in</h1>
+      <p class="subtitle">Pick a plan below to see what it covers and apply online. Already a customer? <a href="/portal/lookup">Look up your policy</a> instead.</p>
+    </div>
+
+    <% if (products.length === 0) { %>
+      <div class="card">
+        <div class="empty">No products are available to enrol in right now. Please check back soon.</div>
+      </div>
+    <% } else { %>
+      <div class="product-grid">
+        <% products.forEach(function(p) { %>
+          <div class="product-card">
+            <div class="product-card-top">
+              <span class="badge lob"><%= p.lineOfBusiness.name %></span>
+              <h2><%= p.name %></h2>
+              <p class="product-desc"><%= p.description || "No description provided for this product yet." %></p>
+            </div>
+            <% if (p.coverageDefinitions.length > 0) { %>
+              <ul class="coverage-list">
+                <% p.coverageDefinitions.forEach(function(c) { %>
+                  <li><%= c.name %><% if (c.isRequired) { %> <span class="req">· included</span><% } %></li>
+                <% }); %>
+              </ul>
+            <% } %>
+            <a class="cta" href="/portal/enrol/<%= p.id %>">Enrol now &rarr;</a>
+          </div>
+        <% }); %>
+      </div>
+    <% } %>
+  </main>
+</body>
+</html>

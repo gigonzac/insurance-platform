@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Enrol — <%= product.name %></title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="portal-shell">
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Customer Portal</span></div>
+    <nav>
+      <a href="/portal">Browse products</a>
+      <a href="/portal/lookup">Find my policy</a>
+    </nav>
+  </header>
+  <main>
+    <a class="back-link" href="/portal">&larr; Back to all products</a>
+
+    <div class="card portal-card">
+      <span class="badge lob"><%= product.lineOfBusiness.name %></span>
+      <h1><%= product.name %></h1>
+      <p class="subtitle"><%= product.description || "Complete the form below to apply for this product." %></p>
+
+      <% if (errors && errors.length > 0) { %>
+        <div class="error-box">
+          <strong>Please fix the following before continuing:</strong>
+          <ul>
+            <% errors.forEach(function(e) { %><li><%= e.message %></li><% }); %>
+          </ul>
+        </div>
+      <% } %>
+
+      <form class="enrol-form" method="POST" action="/portal/enrol/<%= product.id %>">
+        <fieldset>
+          <legend>Your details</legend>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="firstName">First name</label>
+              <input id="firstName" name="firstName" type="text" required value="<%= values.firstName || '' %>" />
+            </div>
+            <div class="field">
+              <label for="lastName">Last name</label>
+              <input id="lastName" name="lastName" type="text" required value="<%= values.lastName || '' %>" />
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="dateOfBirth">Date of birth</label>
+              <input id="dateOfBirth" name="dateOfBirth" type="date" required value="<%= values.dateOfBirth || '' %>" />
+            </div>
+            <div class="field">
+              <label for="gender">Gender (optional)</label>
+              <select id="gender" name="gender">
+                <option value="" <%= !values.gender ? "selected" : "" %>>Prefer not to say</option>
+                <option value="FEMALE" <%= values.gender === "FEMALE" ? "selected" : "" %>>Female</option>
+                <option value="MALE" <%= values.gender === "MALE" ? "selected" : "" %>>Male</option>
+                <option value="OTHER" <%= values.gender === "OTHER" ? "selected" : "" %>>Other</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="email">Email</label>
+              <input id="email" name="email" type="email" required value="<%= values.email || '' %>" />
+            </div>
+            <div class="field">
+              <label for="phone">Phone (optional)</label>
+              <input id="phone" name="phone" type="tel" value="<%= values.phone || '' %>" />
+            </div>
+          </div>
+
+          <% partyFieldDefs.forEach(function(def) { %>
+            <div class="field">
+              <label for="party_<%= def.key %>"><%= def.label %><% if (def.isRequired) { %> *<% } %></label>
+              <% var val = partyFieldValues[def.key] || ''; %>
+              <% if (def.dataType === "ENUM") { %>
+                <select id="party_<%= def.key %>" name="partyFields[<%= def.key %>]" <%= def.isRequired ? "required" : "" %>>
+                  <option value="">Select&hellip;</option>
+                  <% (def.options || []).forEach(function(opt) { %>
+                    <option value="<%= opt.value %>" <%= val === opt.value ? "selected" : "" %>><%= opt.label %></option>
+                  <% }); %>
+                </select>
+              <% } else if (def.dataType === "BOOLEAN") { %>
+                <input id="party_<%= def.key %>" type="checkbox" name="partyFields[<%= def.key %>]" value="true" <%= val ? "checked" : "" %> />
+              <% } else if (def.dataType === "DATE") { %>
+                <input id="party_<%= def.key %>" type="date" name="partyFields[<%= def.key %>]" value="<%= val %>" <%= def.isRequired ? "required" : "" %> />
+              <% } else if (def.dataType === "NUMBER" || def.dataType === "MONEY") { %>
+                <input id="party_<%= def.key %>" type="number" step="<%= def.dataType === 'MONEY' ? '0.01' : 'any' %>" name="partyFields[<%= def.key %>]" value="<%= val %>" <%= def.isRequired ? "required" : "" %> />
+              <% } else { %>
+                <input id="party_<%= def.key %>" type="text" name="partyFields[<%= def.key %>]" value="<%= val %>" <%= def.isRequired ? "required" : "" %> />
+              <% } %>
+              <% if (def.helpText) { %><div class="help-text"><%= def.helpText %></div><% } %>
+            </div>
+          <% }); %>
+        </fieldset>
+
+        <fieldset>
+          <legend>Address</legend>
+          <div class="field">
+            <label for="addressLine1">Address line 1</label>
+            <input id="addressLine1" name="addressLine1" type="text" required value="<%= values.addressLine1 || '' %>" />
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="addressCity">City</label>
+              <input id="addressCity" name="addressCity" type="text" value="<%= values.addressCity || '' %>" />
+            </div>
+            <div class="field">
+              <label for="addressPostalCode">Postal code</label>
+              <input id="addressPostalCode" name="addressPostalCode" type="text" value="<%= values.addressPostalCode || '' %>" />
+            </div>
+            <div class="field">
+              <label for="addressCountry">Country</label>
+              <input id="addressCountry" name="addressCountry" type="text" required placeholder="e.g. GB" value="<%= values.addressCountry || '' %>" />
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Cover details</legend>
+          <div class="field-row">
+            <div class="field">
+              <label for="effectiveDate">Cover start date</label>
+              <input id="effectiveDate" name="effectiveDate" type="date" required value="<%= values.effectiveDate || '' %>" />
+            </div>
+            <div class="field">
+              <label for="billingFrequency">Payment frequency</label>
+              <select id="billingFrequency" name="billingFrequency">
+                <% ["ANNUAL", "SEMI_ANNUAL", "QUARTERLY", "MONTHLY", "SINGLE_PREMIUM"].forEach(function(f) { %>
+                  <option value="<%= f %>" <%= values.billingFrequency === f ? "selected" : "" %>><%= f.replace("_", "-").toLowerCase() %></option>
+                <% }); %>
+              </select>
+            </div>
+          </div>
+
+          <% policyFieldDefs.forEach(function(def) { %>
+            <div class="field">
+              <label for="policy_<%= def.key %>"><%= def.label %><% if (def.isRequired) { %> *<% } %></label>
+              <% var pval = policyFieldValues[def.key] || ''; %>
+              <% if (def.dataType === "ENUM") { %>
+                <select id="policy_<%= def.key %>" name="policyFields[<%= def.key %>]" <%= def.isRequired ? "required" : "" %>>
+                  <option value="">Select&hellip;</option>
+                  <% (def.options || []).forEach(function(opt) { %>
+                    <option value="<%= opt.value %>" <%= pval === opt.value ? "selected" : "" %>><%= opt.label %></option>
+                  <% }); %>
+                </select>
+              <% } else if (def.dataType === "BOOLEAN") { %>
+                <input id="policy_<%= def.key %>" type="checkbox" name="policyFields[<%= def.key %>]" value="true" <%= pval ? "checked" : "" %> />
+              <% } else if (def.dataType === "DATE") { %>
+                <input id="policy_<%= def.key %>" type="date" name="policyFields[<%= def.key %>]" value="<%= pval %>" <%= def.isRequired ? "required" : "" %> />
+              <% } else if (def.dataType === "NUMBER" || def.dataType === "MONEY") { %>
+                <input id="policy_<%= def.key %>" type="number" step="<%= def.dataType === 'MONEY' ? '0.01' : 'any' %>" name="policyFields[<%= def.key %>]" value="<%= pval %>" <%= def.isRequired ? "required" : "" %> />
+              <% } else { %>
+                <input id="policy_<%= def.key %>" type="text" name="policyFields[<%= def.key %>]" value="<%= pval %>" <%= def.isRequired ? "required" : "" %> />
+              <% } %>
+              <% if (def.helpText) { %><div class="help-text"><%= def.helpText %></div><% } %>
+            </div>
+          <% }); %>
+        </fieldset>
+
+        <button type="submit">Submit enrolment</button>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

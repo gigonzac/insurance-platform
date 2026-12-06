@@ -1,0 +1,20 @@
+<%# Record-payment popover for one instalment. Needs: i (instalment), currency, returnTo, todayIso %>
+<details class="pay">
+  <summary class="link-btn">Record payment</summary>
+  <form class="pay-form" method="post" action="/admin/billing/installments/<%= i.id %>/payment">
+    <input type="hidden" name="returnTo" value="<%= returnTo %>" />
+    <label>Amount (<%= currency %>)</label>
+    <input type="number" name="amount" step="0.01" min="0.01" value="<%= outstanding(i).toFixed(2) %>" required />
+    <label>Payment date</label>
+    <input type="date" name="paidDate" value="<%= todayIso %>" required />
+    <label>Method</label>
+    <select name="method">
+      <% Object.keys(paymentMethods).forEach(function(k) { %>
+        <option value="<%= k %>"><%= paymentMethods[k] %></option>
+      <% }); %>
+    </select>
+    <label>Reference (optional)</label>
+    <input type="text" name="reference" maxlength="120" placeholder="Bank or card reference" />
+    <button class="cta small" type="submit">Save payment</button>
+  </form>
+</details>

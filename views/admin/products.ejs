@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Back Office — Products</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Back Office</span></div>
+    <nav>
+      <a href="/admin">Policies</a>
+      <a class="active" href="/admin/products">Products</a>
+      <a href="/admin/billing">Billing</a>
+    </nav>
+  </header>
+  <main>
+    <div class="page-head">
+      <div>
+        <h1>Products</h1>
+        <p class="subtitle">Every product version, across every line of business.</p>
+      </div>
+      <a class="cta" href="/admin/products/new">+ New product (AI agent)</a>
+    </div>
+
+    <div class="card">
+      <% if (products.length === 0) { %>
+        <div class="empty">No products yet. Click "New product (AI agent)" above, or run <code>npm run seed</code> for example data.</div>
+      <% } else { %>
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Line of business</th>
+              <th>Code</th>
+              <th>Version</th>
+              <th>Status</th>
+              <th>Coverages</th>
+              <th>Policies</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% products.forEach(function(p) { %>
+              <tr>
+                <td><a href="/admin/products/<%= p.id %>"><%= p.name %></a></td>
+                <td><%= p.lineOfBusiness.name %></td>
+                <td><code><%= p.code %></code></td>
+                <td>v<%= p.version %></td>
+                <td><span class="badge <%= p.status %>"><%= p.status %></span></td>
+                <td><%= p.coverageDefinitions.length %></td>
+                <td><%= p._count.policies %></td>
+                <td><%= p.updatedAt.toISOString().slice(0,10) %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

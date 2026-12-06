@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Back Office — Policies</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Back Office</span></div>
+    <nav>
+      <a class="active" href="/admin">Policies</a>
+      <a href="/admin/products">Products</a>
+      <a href="/admin/billing">Billing</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Policies</h1>
+    <p class="subtitle">All policies across every product and line of business.</p>
+
+    <div class="card">
+      <% if (policies.length === 0) { %>
+        <div class="empty">No policies yet. Run <code>npm run seed</code> to load example data.</div>
+      <% } else { %>
+        <table>
+          <thead>
+            <tr>
+              <th>Policy #</th>
+              <th>Status</th>
+              <th>Product</th>
+              <th>Policyholder</th>
+              <th>Effective</th>
+              <th>Expiration</th>
+              <th>Premium</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% policies.forEach(function(p) { %>
+              <% const holder = p.parties.find(function(pp){ return pp.role === "POLICYHOLDER"; }); %>
+              <tr>
+                <td><a href="/admin/policies/<%= p.id %>"><%= p.policyNumber %></a></td>
+                <td><span class="badge <%= p.status %>"><%= p.status %></span></td>
+                <td><%= p.product.name %></td>
+                <td>
+                  <% if (holder) { %>
+                    <%= holder.party.partyType === "ORGANIZATION" ? holder.party.organizationName : (holder.party.firstName + " " + holder.party.lastName) %>
+                  <% } else { %>
+                    —
+                  <% } %>
+                </td>
+                <td><%= p.effectiveDate.toISOString().slice(0,10) %></td>
+                <td><%= p.expirationDate.toISOString().slice(0,10) %></td>
+                <td><%= p.totalPremium ? (p.currency + " " + p.totalPremium) : "—" %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

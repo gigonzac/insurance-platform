@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Policy <%= policy.policyNumber %> — Customer Portal</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body class="portal-shell">
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Customer Portal</span></div>
+    <nav>
+      <a href="/portal">Browse products</a>
+      <a class="active" href="/portal/lookup">Find my policy</a>
+    </nav>
+  </header>
+  <main>
+    <a class="back-link" href="/portal/lookup">&larr; Look up another policy</a>
+    <div class="card portal-card">
+      <h1>Policy <%= policy.policyNumber %> <span class="badge <%= policy.status %>"><%= policy.status %></span></h1>
+      <p class="subtitle"><%= policy.product.name %></p>
+
+      <div class="kv">
+        <div class="label">Effective</div><div><%= policy.effectiveDate.toISOString().slice(0,10) %></div>
+        <div class="label">Expiration</div><div><%= policy.expirationDate.toISOString().slice(0,10) %></div>
+        <div class="label">Total premium</div><div><%= policy.totalPremium ? (policy.currency + " " + policy.totalPremium) : "—" %></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Your coverages</h2>
+      <table>
+        <thead><tr><th>Coverage</th><th>Limit</th><th>Deductible</th></tr></thead>
+        <tbody>
+          <% policy.coverages.forEach(function(c) { %>
+            <tr>
+              <td><%= c.coverageDefinition.name %></td>
+              <td><%= c.limit ?? "—" %></td>
+              <td><%= c.deductible ?? "—" %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Upcoming payments</h2>
+      <% const upcoming = policy.installments.filter(function(i){ return i.status !== "PAID" && i.status !== "CANCELLED"; }); %>
+      <% if (upcoming.length === 0) { %>
+        <div class="empty">No upcoming payments.</div>
+      <% } else { %>
+        <table>
+          <thead><tr><th>Due date</th><th>Amount</th><th>Status</th></tr></thead>
+          <tbody>
+            <% upcoming.forEach(function(i) { %>
+              <tr>
+                <td><%= i.dueDate.toISOString().slice(0,10) %></td>
+                <td><%= policy.currency %> <%= i.amount %></td>
+                <td><%= i.status %></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>

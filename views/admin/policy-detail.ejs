@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Policy <%= policy.policyNumber %></title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Insurance Platform <span>· Back Office</span></div>
+    <nav>
+      <a class="active" href="/admin">Policies</a>
+      <a href="/admin/products">Products</a>
+      <a href="/admin/billing">Billing</a>
+    </nav>
+  </header>
+  <main>
+    <a class="back-link" href="/admin">&larr; All policies</a>
+    <h1>Policy <%= policy.policyNumber %> <span class="badge <%= policy.status %>"><%= policy.status %></span></h1>
+    <p class="subtitle"><%= policy.product.name %> · <%= policy.product.lineOfBusiness.name %></p>
+
+    <div class="card">
+      <h2>Summary</h2>
+      <div class="kv">
+        <div class="label">Effective</div><div><%= policy.effectiveDate.toISOString().slice(0,10) %></div>
+        <div class="label">Expiration</div><div><%= policy.expirationDate.toISOString().slice(0,10) %></div>
+        <div class="label">Currency</div><div><%= policy.currency %></div>
+        <div class="label">Total premium</div><div><%= policy.totalPremium ?? "—" %></div>
+        <div class="label">Billing frequency</div><div><%= policy.billingFrequency %></div>
+      </div>
+    </div>
+
+    <%- include('partials/policy-actions') %>
+
+    <% if (Object.keys(policy.customFields || {}).length > 0) { %>
+    <div class="card">
+      <h2>Custom fields</h2>
+      <div class="kv">
+        <% Object.entries(policy.customFields).forEach(function([k,v]) { %>
+          <div class="label"><%= k %></div><div><%= JSON.stringify(v) %></div>
+        <% }); %>
+      </div>
+    </div>
+    <% } %>
+
+    <div class="card">
+      <h2>Parties</h2>
+      <table>
+        <thead><tr><th>Role</th><th>Name</th><th>Contact</th></tr></thead>
+        <tbody>
+          <% policy.parties.forEach(function(pp) { %>
+            <tr>
+              <td><%= pp.role %></td>
+              <td><%= pp.party.partyType === "ORGANIZATION" ? pp.party.organizationName : (pp.party.firstName + " " + pp.party.lastName) %></td>
+              <td><%= pp.party.email || pp.party.phone || "—" %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Coverages</h2>
+      <table>
+        <thead><tr><th>Coverage</th><th>Limit</th><th>Deductible</th><th>Sum insured</th><th>Premium</th></tr></thead>
+        <tbody>
+          <% policy.coverages.forEach(function(c) { %>
+            <tr>
+              <td><%= c.coverageDefinition.name %></td>
+              <td><%= c.limit ?? "—" %></td>
+              <td><%= c.deductible ?? "—" %></td>
+              <td><%= c.sumInsured ?? "—" %></td>
+              <td><%= c.premium ?? "—" %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Installments</h2>
+        <a class="cta small" href="/admin/billing/policies/<%= policy.id %>">Manage billing</a>
+      </div>
+      <% if (policy.installments.length === 0) { %>
+        <div class="empty">No billing schedule yet. <a href="/admin/billing/policies/<%= policy.id %>">Generate one</a>.</div>
+      <% } else { %>
+        <table>
+          <thead><tr><th>#</th><th>Due</th><th>Amount</th><th>Status</th></tr></thead>
+          <tbody>
+            <% policy.installments.forEach(function(i) { %>
+              <tr>
+                <td><%= i.installmentNumber %></td>
+                <td><%= i.dueDate.toISOString().slice(0,10) %></td>
+                <td><%= i.amount %></td>
+                <td><span class="badge <%= i.status %>"><%= i.status %></span></td>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+  </main>
+</body>
+</html>
