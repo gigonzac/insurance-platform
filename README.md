@@ -147,3 +147,38 @@ included because the portal can't pick optional ones yet; the first payment is
 due on the start date. The example data (`prisma/seed.ts`) includes sample
 rules for both demo products. Products created by the AI product agent don't
 get calculation rules yet, so they enrol without a premium.
+
+## Product Configuration (Jira epic MFSD-1)
+
+Back office → **Products**:
+
+- **+ New product** (`/admin/products/create`): create a product by hand: code, name, line of business, effective date, coverages and enrolment questions. It is saved as a **draft** (version 1) and goes on the portal once you click **Activate**. (MFSD-2)
+- **Copy** (on the list and on each product): opens the same form pre-filled from an existing product, so you can start a new product from it. Pricing rules are copied too. (MFSD-2)
+- **Modify** (MFSD-3): a draft is edited in place. A live product is never changed: your changes are saved as **version N+1** (a draft) starting on the date you choose. The current version keeps selling until you activate the new one, and its end date is then set automatically. Policies stay on the version they were sold on.
+- **State on a date**: the product list and each product's version history can show which version was (or will be) in force on any date.
+- **Terminate** (MFSD-4): stop selling a product from a date. It disappears from the member portal on that date; existing policies are unaffected. Terminating today retires it at once.
+
+## Automated tests
+
+Every test drives the real app in a real browser (Chromium, through Playwright), the way a back-office user or a member would: it clicks the buttons, fills in the forms and checks what is on screen. Nothing calls the code or the database behind the user's back.
+
+One-time setup:
+
+```
+npx playwright install chromium
+createdb insurance_test
+set DATABASE_URL=postgresql://postgres:postgres@localhost:5432/insurance_test?schema=public
+npx prisma migrate deploy
+```
+
+Then:
+
+```
+npm test              # runs every test (starts its own server on port 4790)
+npm run test:headed   # same, with the browser window visible
+npm run test:report   # runs them, then opens the HTML report
+```
+
+The tests **wipe the test database** before each test and reload the example data. They use `TEST_DATABASE_URL` if set, otherwise `insurance_test` on localhost, and refuse to run on a database whose name doesn't contain `test`. Results are also written to `test-results/junit.xml`, which Jira test tools can import.
+
+Each test name starts with its Jira test case (`TC-01` … `TC-16`) and story (`[MFSD-2]` etc.). Tests live in `e2e/`, with the shared user steps in `e2e/ui.ts`.

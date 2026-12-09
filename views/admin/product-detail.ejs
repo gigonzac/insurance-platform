@@ -17,30 +17,80 @@
   <main>
     <a class="back-link" href="/admin/products">&larr; Back to products</a>
 
+    <% if (flash) { var flashText = { created: "Product created as a draft. Review it, then activate it to put it on sale.", saved: "Draft saved.", "new-version": "A new draft version was created with your changes. The current version stays on sale until you activate this one.", activated: "Product activated.", terminated: "Termination saved. The product can no longer be subscribed from its end date; existing policies are unaffected." }[flash]; if (flashText) { %>
+      <div class="notice ok" data-testid="flash"><%= flashText %></div>
+    <% } } %>
+    <% if (error) { %><div class="error-box" data-testid="error"><%= error %></div><% } %>
+
     <div class="card">
       <div class="page-head">
         <div>
           <span class="badge lob"><%= product.lineOfBusiness.name %></span>
-          <h1><%= product.name %> <span class="badge <%= product.status %>"><%= product.status %></span></h1>
-          <p class="subtitle"><code><%= product.code %></code> · version <%= product.version %> · <%= product._count.policies %> polic<%= product._count.policies === 1 ? "y" : "ies" %></p>
+          <h1><%= product.name %> <span class="badge <%= availability %>" data-testid="availability"><%= availability.replace("_", " ") %></span></h1>
+          <p class="subtitle"><code><%= product.code %></code> · version <%= product.version %> · effective <%= formatDateOnly(product.effectiveFrom) || "since creation" %> → <%= formatDateOnly(product.effectiveTo) || "open-ended" %> · <%= product._count.policies %> polic<%= product._count.policies === 1 ? "y" : "ies" %></p>
         </div>
-        <form method="POST" action="/admin/products/<%= product.id %>/<%= product.status === 'ACTIVE' ? 'retire' : 'activate' %>">
-          <% if (product.status === "DRAFT") { %>
-            <button type="submit" class="cta">Activate (go live on portal)</button>
-          <% } else if (product.status === "ACTIVE") { %>
-            <button type="submit" class="cta secondary">Retire</button>
-          <% } %>
-        </form>
       </div>
       <p><%= product.description || "No description provided." %></p>
 
+      <div class="version-actions">
+        <% if (isLatest && (product.status === "DRAFT" || (product.status === "ACTIVE" && !product.effectiveTo))) { %>
+          <a class="cta" href="/admin/products/<%= product.id %>/edit">Modify</a>
+        <% } %>
+        <a class="cta secondary-link" href="/admin/products/<%= product.id %>/copy">Copy to a new product</a>
+        <% if (product.status === "DRAFT") { %>
+          <form method="POST" action="/admin/products/<%= product.id %>/activate"><button type="submit" class="cta">Activate</button></form>
+          <% if (product._count.policies === 0) { %>
+            <form method="POST" action="/admin/products/<%= product.id %>/discard"><button type="submit" class="cta secondary">Discard draft</button></form>
+          <% } %>
+        <% } %>
+        <% if (isLatest && product.status === "ACTIVE" && !product.effectiveTo) { %>
+          <form method="POST" action="/admin/products/<%= product.id %>/terminate" data-testid="terminate-form">
+            <label>Stop selling from <input type="date" name="terminationDate" value="<%= today %>" min="<%= today %>" required /></label>
+            <button type="submit" class="cta secondary">Terminate</button>
+          </form>
+        <% } %>
+      </div>
+
       <% if (product.status === "DRAFT") { %>
         <div class="notice">
-          This product was created as a <strong>draft</strong> and is not visible on the enrolment portal yet.
-          Review the coverages, questions, and compliance notes below, then click "Activate" once a suitable
-          person has signed off on it.
+          This version is a <strong>draft</strong> and is not visible on the member portal.
+          <% if (product.version > 1) { %>When you activate it, version <%= product.version - 1 %> stops on <%= formatDateOnly(product.effectiveFrom) || "the activation date" %> and this version takes over.<% } %>
+        </div>
+      <% } else if (product.effectiveTo) { %>
+        <div class="notice warn">
+          No new subscriptions from <strong><%= formatDateOnly(product.effectiveTo) %></strong>. Policies already sold on this version are unaffected.
         </div>
       <% } %>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Version history</h2>
+        <form class="inline-form" method="GET" action="/admin/products/<%= product.id %>">
+          <label>State on <input type="date" name="asOf" value="<%= asOf %>" /></label>
+          <button type="submit" class="cta small">Show</button>
+        </form>
+      </div>
+      <% if (asOf) { %>
+        <p data-testid="as-of-result">
+          <% if (asOfVersion) { %>On <%= asOf %> the version in force was <a href="/admin/products/<%= asOfVersion.id %>">v<%= asOfVersion.version %> — <%= asOfVersion.name %></a>.
+          <% } else { %>No version of this product was on sale on <%= asOf %>.<% } %>
+        </p>
+      <% } %>
+      <table data-testid="version-history">
+        <thead><tr><th>Version</th><th>Name</th><th>Status today</th><th>Effective from</th><th>Effective to</th><th>Policies</th></tr></thead>
+        <tbody>
+          <% history.forEach(function(v) { %>
+            <tr class="<%= v.id === product.id ? 'current-version' : '' %>">
+              <td><a href="/admin/products/<%= v.id %>">v<%= v.version %></a></td>
+              <td><%= v.name %></td>
+              <td><span class="badge <%= v.availability %>"><%= v.availability.replace("_", " ") %></span></td>
+              <td><%= formatDateOnly(v.effectiveFrom) || "—" %></td>
+              <td><%= formatDateOnly(v.effectiveTo) || "—" %></td>
+              <td><%= v._count.policies %></td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
     </div>
 
     <% var complianceNotes = product.config && product.config.complianceNotes; %>
@@ -55,7 +105,7 @@
       </div>
     <% } %>
 
-    <div class="card">
+    <div class="card" data-testid="coverages">
       <h2>Coverages</h2>
       <% if (product.coverageDefinitions.length === 0) { %>
         <div class="empty">No coverages defined.</div>
@@ -77,10 +127,26 @@
       <% } %>
     </div>
 
+    <div class="card" data-testid="pricing-rules">
+      <h2>Pricing rules</h2>
+      <% if (product.calculationRules.length === 0) { %>
+        <div class="empty">No pricing rules: premiums are set manually.</div>
+      <% } else { %>
+        <table>
+          <thead><tr><th>Label</th><th>Kind</th><th>Formula</th></tr></thead>
+          <tbody>
+            <% product.calculationRules.forEach(function(r) { %>
+              <tr><td><%= r.label %></td><td><%= r.kind %></td><td><code><%= r.formula %></code></td></tr>
+            <% }); %>
+          </tbody>
+        </table>
+      <% } %>
+    </div>
+
     <% var policyAttrs = product.attributeDefinitions.filter(function(a){ return a.entityType === "POLICY"; }); %>
     <% var partyAttrs = product.attributeDefinitions.filter(function(a){ return a.entityType === "PARTY"; }); %>
 
-    <div class="card">
+    <div class="card" data-testid="questions">
       <h2>Questions asked at enrolment</h2>
       <p class="subtitle">Policy-level details</p>
       <% if (policyAttrs.length === 0) { %>

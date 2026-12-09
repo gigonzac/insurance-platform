@@ -30,6 +30,8 @@ import {
 } from "./lib/productAgent";
 import { extractDocumentText } from "./lib/documentExtract";
 import { billingRouter } from "./billingRoutes";
+import { createProductRouter } from "./productRoutes";
+import { isInForceOn, productsOnSale } from "./lib/productCatalog";
 import { registerPolicyLifecycleRoutes } from "./policyLifecycleRoutes";
 import { quoteEnrolment, BILLING_FREQUENCIES, BillingFrequencyValue } from "./lib/enrolmentPricing";
 
@@ -142,61 +144,6 @@ app.use("/admin/billing", billingRouter);
 // PRODUCTS (back office)
 // ============================================================================
 
-app.get("/admin/products", async (_req, res, next) => {
-  try {
-    const products = await prisma.product.findMany({
-      include: {
-        lineOfBusiness: true,
-        coverageDefinitions: true,
-        _count: { select: { policies: true } },
-      },
-      orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
-    });
-    res.render("admin/products", { products });
-  } catch (err) {
-    next(err);
-  }
-});
-
-app.get("/admin/products/:id", async (req, res, next) => {
-  try {
-    const product = await prisma.product.findUnique({
-      where: { id: req.params.id },
-      include: {
-        lineOfBusiness: true,
-        coverageDefinitions: true,
-        attributeDefinitions: { orderBy: { displayOrder: "asc" } },
-        _count: { select: { policies: true } },
-      },
-    });
-    if (!product) {
-      res.status(404).render("admin/not-found", { policyId: req.params.id });
-      return;
-    }
-    res.render("admin/product-detail", { product });
-  } catch (err) {
-    next(err);
-  }
-});
-
-app.post("/admin/products/:id/activate", async (req, res, next) => {
-  try {
-    await prisma.product.update({ where: { id: req.params.id }, data: { status: "ACTIVE" } });
-    res.redirect("/admin/products/" + req.params.id);
-  } catch (err) {
-    next(err);
-  }
-});
-
-app.post("/admin/products/:id/retire", async (req, res, next) => {
-  try {
-    await prisma.product.update({ where: { id: req.params.id }, data: { status: "RETIRED" } });
-    res.redirect("/admin/products/" + req.params.id);
-  } catch (err) {
-    next(err);
-  }
-});
-
 // The chat-based product creation screen.
 app.get("/admin/products/new", (_req, res) => {
   res.render("admin/product-agent", {
@@ -204,6 +151,10 @@ app.get("/admin/products/new", (_req, res) => {
     providerLabel: getProviderLabel(),
   });
 });
+
+// Manual product creation, copy, modification (date-versioned) and
+// termination -- Jira epic MFSD-1. Mounted after /new so "new" isn't read as an id.
+app.use("/admin/products", createProductRouter({ getTenant: getPrimaryTenant }));
 
 // Lightweight check (no generation cost) of whether the configured AI
 // provider is reachable, so the chat screen can show a status banner
@@ -399,11 +350,9 @@ async function loadEnrolmentFieldDefs(tenantId: string, productId: string) {
 // Product catalog -- one card per product available to enrol in.
 app.get("/portal", async (_req, res, next) => {
   try {
-    const products = await prisma.product.findMany({
-      where: { status: "ACTIVE" },
-      include: { lineOfBusiness: true, coverageDefinitions: true },
-      orderBy: { name: "asc" },
-    });
+    // Only the version of each product in force today (MFSD-1: versioned by date,
+    // terminated products disappear from their termination date).
+    const products = await productsOnSale(new Date());
     res.render("portal/catalog", { products });
   } catch (err) {
     next(err);
@@ -418,10 +367,10 @@ app.get("/portal/lookup", (_req, res) => {
 app.get("/portal/enrol/:productId", async (req, res, next) => {
   try {
     const product = await prisma.product.findFirst({
-      where: { id: req.params.productId, status: "ACTIVE" },
+      where: { id: req.params.productId },
       include: { lineOfBusiness: true, coverageDefinitions: true },
     });
-    if (!product) {
+    if (!product || !isInForceOn(product, new Date())) {
       res.status(404).send("That product could not be found, or is no longer available.");
       return;
     }
@@ -449,10 +398,10 @@ app.get("/portal/enrol/:productId", async (req, res, next) => {
 app.post("/portal/enrol/:productId", async (req, res, next) => {
   try {
     const product = await prisma.product.findFirst({
-      where: { id: req.params.productId, status: "ACTIVE" },
+      where: { id: req.params.productId },
       include: { lineOfBusiness: true, coverageDefinitions: true, tenant: true },
     });
-    if (!product) {
+    if (!product || !isInForceOn(product, new Date())) {
       res.status(404).send("That product could not be found, or is no longer available.");
       return;
     }
