@@ -10,5 +10,5 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "include": ["src", "prisma", "tests"]
+  "include": ["src", "prisma", "e2e", "playwright.config.ts"]
 }

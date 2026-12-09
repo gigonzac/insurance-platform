@@ -31,3 +31,4 @@ desktop.ini
 .vscode/
 .idea/
 test-results/
+playwright-report/

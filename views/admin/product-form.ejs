@@ -50,8 +50,8 @@
           <label>Name <input name="name" value="<%= input.name %>" required /></label>
           <label>Line of business
             <input name="lineOfBusinessCode" list="lob-list" value="<%= input.lineOfBusinessCode %>" required placeholder="e.g. LIFE" />
-            <datalist id="lob-list"><% linesOfBusiness.forEach(function(l) { %><option value="<%= l.code %>"><%= l.name %></option><% }); %></datalist>
           </label>
+          <datalist id="lob-list"><% linesOfBusiness.forEach(function(l) { %><option value="<%= l.code %>"><%= l.name %></option><% }); %></datalist>
           <label>Line of business name (if new) <input name="lineOfBusinessName" value="<%= input.lineOfBusinessName %>" /></label>
           <label>Effective from <input type="date" name="effectiveFrom" value="<%= formatDateOnly(input.effectiveFrom) %>" required /></label>
         </div>

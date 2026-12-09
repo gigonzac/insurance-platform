@@ -160,15 +160,25 @@ Back office → **Products**:
 
 ## Automated tests
 
-Tests use Node's built-in test runner and a **separate** PostgreSQL database whose name must contain `test` (the database tests wipe it):
+Every test drives the real app in a real browser (Chromium, through Playwright), the way a back-office user or a member would: it clicks the buttons, fills in the forms and checks what is on screen. Nothing calls the code or the database behind the user's back.
+
+One-time setup:
 
 ```
+npx playwright install chromium
 createdb insurance_test
 set DATABASE_URL=postgresql://postgres:postgres@localhost:5432/insurance_test?schema=public
 npx prisma migrate deploy
-npm test              # everything
-npm run test:unit     # pure-logic tests only, no database needed
-npm run test:report   # also writes test-results/junit.xml (importable into Jira test tools)
 ```
 
-Each test name starts with its Jira test-case id (`TC-01` … `TC-15`) and story (`[MFSD-2]` etc.).
+Then:
+
+```
+npm test              # runs every test (starts its own server on port 4790)
+npm run test:headed   # same, with the browser window visible
+npm run test:report   # runs them, then opens the HTML report
+```
+
+The tests **wipe the test database** before each test and reload the example data. They use `TEST_DATABASE_URL` if set, otherwise `insurance_test` on localhost, and refuse to run on a database whose name doesn't contain `test`. Results are also written to `test-results/junit.xml`, which Jira test tools can import.
+
+Each test name starts with its Jira test case (`TC-01` … `TC-16`) and story (`[MFSD-2]` etc.). Tests live in `e2e/`, with the shared user steps in `e2e/ui.ts`.
